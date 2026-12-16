@@ -348,20 +348,36 @@ function timelineRenderer(cv,mesh,tags){
  compile(g.FRAGMENT_SHADER,`
  in vec3 rgb,world,shadowUV;
  uniform highp sampler2DShadow sunmap;
+ uniform sampler2D coastTex;
+ uniform float seconds;
+ uniform vec4 axes,view;
+ float grain(vec2 p){vec3 q=fract(vec3(p.xyx)*.1031);q+=dot(q,q.yzx+33.33);return fract((q.x+q.y)*q.z);}
+ float field(vec2 p){vec2 a=floor(p),f=fract(p);f=f*f*(3.-2.*f);return mix(mix(grain(a),grain(a+vec2(1,0)),f.x),mix(grain(a+vec2(0,1)),grain(a+1.),f.x),f.y);}
  uniform bool light;
  out vec4 result;
  void main(){
  if(light){result=vec4(1.);return;}
  vec3 col=rgb;
- if(world.y<-.01){
- float x=world.x,z=world.z;
- float wave=sin(z*5.+x*2.+sin(x*1.6)+sin(z*2.))+sin(z*11.+x*2.+sin(x*2.1+z));
- col+=vec3(.014*wave+.105*smoothstep(1.65,2.,wave)+.012*sin(.39*x+.31*z));
+ if(rgb.b>.54&&world.y<-.01){
+ vec2 p=world.xz;
+ float shoal=texture(coastTex,p/512.+.5).r;
+ float depth=field(p*.059)*.78+.22*field(.24*p);
+ vec2 v=p+vec2(.13,.31)*seconds;
+ float wave=.53*field(v*vec2(1.41,4.1))+.31*field(v*vec2(4.,10.))+.16*field(vec2(v.x-v.y,v.y+v.x)*5.1);
+ col=mix(vec3(.035,.21,.306),vec3(.085,.4,.47),depth);
+ col=mix(col,vec3(.18,.61,.58),smoothstep(.05,1.,shoal)*.78);
+ col+=vec3(.23,.31,.31)*(wave-.4)+.32*smoothstep(.72,.98,wave);
+ col=mix(col,vec3(.83,.93,.89),smoothstep(.88,1.,shoal+.068*(wave-.48))*smoothstep(.34,.67,wave)*.77);
+ }else if(world.y<3.41||rgb.g>rgb.r&&rgb.g>rgb.b){
+ float a=field(world.xz*.19)*.56+field(world.xz*1.26)*.32+field(world.xz*5.6)*.12;
+ col*=mix(vec3(.61,.72,.78),vec3(1.27,1.2,1.),a);
  }
  if(all(lessThan(abs(shadowUV.xy-.5),vec2(.499)))){
  float shade=texture(sunmap,shadowUV-vec3(0.,0.,.008));
  col*=mix(vec3(.64,.71,.78),vec3(1.),shade);
  }
+ float farBank=dot(world.xz-view.xy,axes.yx)*axes.w;
+ col=mix(col,vec3(.74,.8,.84),smoothstep(34.,205.,-farBank)*.53);
  result=vec4(col,1.);
  }`)
  g.linkProgram(program);if(!g.getProgramParameter(program,g.LINK_STATUS))throw Error(g.getProgramInfoLog(program))
@@ -390,12 +406,13 @@ function timelineRenderer(cv,mesh,tags){
  g.drawBuffers([g.NONE]);g.readBuffer(g.NONE)
  if(g.checkFramebufferStatus(g.FRAMEBUFFER)!==g.FRAMEBUFFER_COMPLETE)throw Error('depth')
  g.enable(g.DEPTH_TEST);g.clearColor(.15,.49,.56,1)
+ coastTexture(g,mesh);g.uniform1i(loc('coastTex'),9);const time=loc('seconds')
  let lastSun=-100
  return function drawEra(w,h,cam,t){
  let [x,z,a,e,width]=cam,s=Math.max(w/width,h/(width*.92))
  let count=6
  for(let i=0;i<stops.length&&stops[i][0]<t;i++)count=stops[i][1]
- g.uniform1f(moment,t)
+ g.uniform1f(moment,t);g.uniform1f(time,performance.now()*.001)
  g.uniform4f(axes,Math.cos(a),Math.sin(a),Math.sin(e),Math.cos(e));g.uniform4f(view,x,z,2*s/w,2*s/h)
  if(Math.abs(t-lastSun)>.022||t!==lastSun&&Number.isInteger(t)){
  g.bindTexture(target,null);g.bindFramebuffer(g.FRAMEBUFFER,fb);g.viewport(0,0,2048,2048);g.clear(g.DEPTH_BUFFER_BIT)
@@ -537,6 +554,27 @@ play.onclick=()=>timer?stopPlay():start();speed.onclick=()=>{rate=rate===1?2:rat
 switchTo(0)
 
 </script><script>
+function coastTexture(gl,mesh){
+ gl.activeTexture(gl.TEXTURE0+9)
+ const target=gl.TEXTURE_2D,n=1536
+ gl.bindTexture(target,gl.createTexture())
+ const map=new Uint8Array(n*n)
+ for(const line of mesh.coasts)for(let i=1;i<line.length;i++){
+ let [x,z]=line[i-1],[u,v]=line[i],dx=u-x,dz=v-z,len=dx*dx+dz*dz||1
+ let x0=Math.max(0,Math.floor((Math.min(u,x)+240)*3)),x1=Math.min(n,Math.ceil((Math.max(u,x)+272)*3))
+ for(let b=Math.max(0,Math.floor((Math.min(v,z)+240)*3));b<Math.min(n,(Math.max(v,z)+272)*3);b++){
+ let q=(b+.5)/3-256-z
+ for(let a=x0;a<x1;a++){
+ let p=(a+.5)/3-256-x,t=Math.min(1,Math.max(0,(p*dx+q*dz)/len))
+ let r=p-t*dx,s=q-t*dz,value=255-16*Math.sqrt(r*r+s*s),k=b*n+a
+ if(value>map[k])map[k]=value
+ }}}
+ gl.texImage2D(target,0,gl.R8,n,n,0,gl.RED,gl.UNSIGNED_BYTE,map)
+ gl.texParameteri(target,gl.TEXTURE_MIN_FILTER,gl.LINEAR)
+ gl.texParameteri(target,gl.TEXTURE_WRAP_S,gl.CLAMP_TO_EDGE)
+ gl.texParameteri(target,gl.TEXTURE_WRAP_T,gl.CLAMP_TO_EDGE)
+ gl.activeTexture(gl.TEXTURE0)
+}
 function buildCity(historyMode){
 const mark=(t,y=3.4,loss=0)=>{if(historyMode)historyMode.push([used,t,y,loss])}
 let used=0,triangles=new Float32Array(240000*11);const tau=Math.PI*2,{sin,cos,sqrt,max,min,abs}=Math
@@ -725,7 +763,7 @@ box(x+e*r*.51,z,y+H*.63,.05,H*.18,.14,glass)
 box(x,z+e*r*.51,y+H*.63,.14,H*.18,.05,glass)
 }}
 function westernDistrict(){
-quad([-320,0,-65],[-146,3.39,-80],[-146,3.39,71],[-320,0,86],0x8c9055)
+quad([-182,2.706,-78],[-146,3.39,-78],[-146,3.39,71],[-182,2.706,71],0x879458)
 box(-141,-4,3.28,12,.11,148,0x94855a)
 box(-143,-4,3.38,3.7,.07,148,0x6a6841)
 mark(2.03)
@@ -869,16 +907,116 @@ for(let t=.15;t<1;t+=.14){let [X,Y,Z]=wall(t,1.9,0);box(X,Z,Y,.4,.42,.56,cream)}
 }}}
 
 mark(-2)
-function bank(x){return -70-.10*x+Math.min(0,x+50)*.48+Math.sin(.1*x)*1.1}
-for(let x=-220;x<230;x+=3){
-quad([x,.03,-260],[x+3,.03,-260],[x+3,.03,bank(x+3)],[x,.03,bank(x)],0x879458)
-}
+let envSeed=517
+function fraction(){envSeed=(Math.imul(envSeed,1664525)+1013904223)>>>0;return envSeed/4294967296}
+const coastlines=[shore.slice(0,-1)]
+function bank(x){return -71-.10*x+min(0,x+50)*.45+sin(.1*x)*1.6+sin(x*.035)*3+sin(.37*x)*.59-(x-34+Math.hypot(x-34,13))*.92}
 function hill(x,t){
- let amp=.75*Math.min(1,Math.max(0,t/40))
- return [x,.06+amp*(7.6+3.3*sin(x*.066+t*.11)+1.65*cos(x*.12-t*.042)+.7*sin(x*.29+t*.15)+.39*cos(t*.51+x*.42))+max(0,t-42)*.071,bank(x)-t]
+ const grade=min(1,t/35),v=sin(x*.071+t*.094)+.5*cos(x*.147-t*.043)+.25*sin(x*.28+t*.15)
+ let y=.05+grade*(7.6+3.1*v)+max(0,t-42)*.086+min(1,t/120)*4.5*sin(x*.043-t*.08)+.33*sin(t*.46+x*.42)*grade
+ return [x,y*.81,bank(x)-t]
 }
-for(let x=-220;x<230;x+=3)for(let t=0;t<145;t+=3){
-quad(hill(x,t),hill(x+3,t),hill(x+3,t+3),hill(x,t+3),0x586343)}
+function asian(z,t){
+ let x=117+.35*z+sin(.067*z)*5+sin(.2*z)*1.27+max(0,z-36)*.7+max(0,-z-90)*.67
+ let rise=Math.min(1,t/35)
+ return [x+t,.04+rise*(6+2.5*cos(z*.062+t*.087)+1.43*sin(z*.125-t*.12)+.82*sin(z*.3+t*.28))+t*.054+min(1,t/70)*4*sin(.046*z+.048*t),z]
+}
+function grove(x,y,z,size){
+ const col=fraction()<.52?0x334832:0x41502a
+ const thin=fraction()<.14,r=(.62+fraction()*.72)*size*(thin?.53:1),h=r*(thin?3.35:1.16)
+ const top=[x+.15*r,y+h,z-.12*r]
+ let a=[x+r*.75,y-.49,z],u=[x+r*.93,y+h*.59,z]
+ for(let j=1;j<=5;j++){
+ let t=j*tau/5,l=r*(.76+.37*fraction()),b=[x+cos(t)*l*.76,y-.5,z+sin(t)*l*.76]
+ let v=[x+cos(t)*l,y+h*(.34+.39*fraction()),z+sin(t)*l]
+ if(j===5){b=[x+r*.75,y-.49,z];v=[x+r*.93,y+h*.59,z]}
+ quad(a,b,v,u,col);tri(u,v,top,j===3?0x41502a:0x656f36);a=b;u=v
+ }
+}
+function ranges(fn,start,end,depth){
+ const bankLine=[];coastlines.push(bankLine)
+ for(let x=start;x<end;x+=4){
+ let p=fn(x,0);bankLine.push([p[0],p[2]])
+ for(let t=0;t<depth;){
+ const u=t+(t<16?2:t<100?4:8)
+ const a=fn(x,t),b=fn(x+4,t),c=fn(x+4,u),d=fn(x,u)
+ quad(a,b,c,d,t<2?0xb4a379:0x586343)
+ if(t<2||t>100||fn===hill&&!historyMode&&t<50){t=u;continue}
+ let woods=sin(x*.076+t*.12)+sin(x*.16-t*.043)+cos(x*.038+.27*t)
+ if(woods>-.45&&fraction()<.76){
+ let n=woods>1.2?4:1
+ for(let j=0;j<n;j++)grove(...fn(x+fraction()*4,t+fraction()*3),.83+fraction()*.79)
+ }
+ t=u
+ }}
+}
+ranges(hill,-490,122,420)
+ranges(asian,-334,306,380)
+function west(z,t){
+ let v=max(0,t-36),e=min(1,v/52)
+ return [-146-t,3.39-.019*t+e*(8+sin(z*.065+t*.059)*4+cos(z*.091-t*.07)*2+v*.075),z]
+}
+for(let z=-85;z<70;z+=5)for(let i=0;i<265;i+=5){
+ if(i<30)continue
+ quad(west(z,i),west(z+5,i),west(z+5,i+5),west(z,i+5),0x586343)
+ if(fraction()<.43)grove(...west(z+2,i+2),2)
+}
+const ledge=[]
+for(let i=0;i<=300;i+=4){
+ let a=west(70,i),b=west(70,i+4)
+ let c=[b[0],.02,76+i*.27+sin(i*.1)*2],d=[a[0],.02,76+(i-4)*.27+sin((i-4)*.1)*2]
+ quad(a,b,c,d,0x879458);ledge.push([d[0],d[2]])
+}
+coastlines.push(ledge)
+function boulder(x,z,s){
+ let crown=[x+.08*s,.42*s,z-.09*s]
+ let q=[x+s,-.09,z]
+ for(let k=1;k<=6;k++){
+ let r=s*(.68+.39*fraction()),p=[x+cos(k*tau/6)*r,-.09,z+.76*sin(k*tau/6)*r]
+ tri(p,q,crown,k<3?0x928573:0x71695c);q=p
+ }}
+for(let line of coastlines)for(let i=1;i<line.length;i++){
+ let [x,z]=line[i-1],[u,v]=line[i]
+ if(line===coastlines[0]&&(z<-35&&x>-48||z>36&&x>-55&&x<10))continue
+ if(fraction()<.34)continue
+ for(let j=0;j<(line===coastlines[0]?10:3);j++){
+ let f=fraction()
+ boulder(x+(u-x)*f+fraction()*2.6-1.3,z+(v-z)*f+fraction()*2.6-1.3,.28+fraction()*.97)
+ }}
+if(historyMode){
+ mark(4.18,.1)
+ for(let k=0;k<130;k++){
+ let [x,y,z]=hill(fraction()*81-63,3+fraction()*17)
+ box(x,z,y-.6,1.4+fraction(),1.4+fraction()*1.47,1.75,k%3?lime:stone,k%2?roof:0x995744,.51)
+ }
+ mark(-2)
+}
+
+const upperBank=[[-146,-83]]
+for(let t=0;t<272;t+=4){
+ let edge=k=>[-146-k,.02,-83-.29*k+sin(.081*k)*2.7-.00084*k*k]
+ let flat=k=>[-146-k,3.39-.019*k,-78]
+ let at=k=>k>34?west(-85,k):flat(k)
+ quad(at(t),at(t+4),edge(t+4),edge(t),0x879458)
+ upperBank.push([edge(t+4)[0],edge(t+4)[2]])
+}
+coastlines.push(upperBank)
+for(let i=0;i<26;i++){
+ let x=-152-14*(i%2),z=-64+10*Math.floor(i/2)
+ if(abs(z+15)<9||abs(z+5)<8||fraction()<.22)continue
+ let f=(u,v)=>[x+u,3.49+(x+u+146)*.019,z+v+u*.13]
+ let c=[0xbda168,0x768155,0x94855a,0x879366][i%4]
+ quad(f(-6,-4),f(6,-4),f(6,4),f(-6,4),c)
+ for(let j=-5;j<=5;j+=1.3)quad(f(j,-4),f(j+.13,-4),f(j+.13,4),f(j,4),0x786d43)
+}
+mark(.53,0)
+for(let i=0;i<38;i++){
+ let z=17+6*sin(i*7)+fraction()*12+(i>21?37:0),t=4+fraction()*13
+ let [x,y,Z]=asian(z,t)
+ box(x,Z,y-.56,1.5+fraction(),1.58+fraction(),1.72,i%2?stone:cream,i%3?roof:0xc58155,.41)
+}
+mark(-2)
+
 if(!historyMode){
 for(let i=0;i<2500;i++){let [x,y,z]=hill(rand()*300-150,rand()*49+6)
 let a=.48+rand()*.91
@@ -988,7 +1126,13 @@ mark(2.24)
 monuments()
 mark(4.12,0)
 for(let i=0;i<38;i++){let x=-41+i*1.07,z=ground(x,-37)-40-.16*abs(x)
-if(i%6===0)box(x,-41.2-.17*abs(x),0,1.18,.63,13.5,0x835431)}
+if(i%6===0){
+let Z=-41.2-.17*abs(x)
+box(x,Z,0,1.18,.57,13.5,0x835431)
+for(let j=-6;j<=6;j+=.33)box(x,Z+j,.56,1.35,.1,.31,j<0?0x97603d:0x835431)
+for(let j=-6;j<=6;j+=2)for(let sign of [-1,1])ring(x+sign*.67,Z+j,-.1,.086,1.08,.1,0x614430,6)
+for(let j=0;j<4;j++)box(x+.26,Z+j*.66,.66,.46,.43,.6,0x97603d,0xba8046)
+}}
 mark(.4,0)
 for(let x of [-45,-39,-33,1,7])box(x,x<0?50:45,0,1.42,.67,13,0x835431)
 function ship(x,z,s){
@@ -1009,6 +1153,13 @@ box(x,z,0,.14*s,5.4*s,.14*s,0x583328);tri(p(.1,0,5.4),p(.1,0,4.8),p(1.54,0,5.28)
 }
 mark(.48,0)
 for(let a of [[-36,53,.81],[-19,56,1.15],[4,50,.75],[24,43,1.06],[43,29,.84],[57,14,1.2],[62,-6,.9],[36,-43,.9],[-9,-47,1],[-31,-55,1.2],[72,27,.93],[-7,69,1.33]])ship(...a)
+mark(1.3,0)
+for(let a of [[-63,-59,.59],[-14,-58,.67],[15,-51,.83],[45,-54,.59],[76,-28,.89],[89,12,.78],[94,19,.46],[75,64,1.27],[-76,77,.94],[3,96,.7],[-3,100,.47]])ship(...a)
+for(let x of [-45,-39,-33,1,7]){
+ let z=x<0?50:45
+ for(let i=-6;i<=6;i+=2)for(let e of [-1,1])ring(x+e*.68,z+i,-.1,.105,1.07,.105,0x614430,6)
+ for(let k=0;k<4;k++)box(x+.26*(k%2),z-3+k*.74,.67,.57,.46,.56,0x97603d,0xba8046)
+}
 if(historyMode){
 mark(4.22)
 for(let i=0;i<3;i++){
@@ -1021,7 +1172,7 @@ mark(7.16)
 for(let x of [-5,17]){box(x,-17,3.4,.12,6,.12,stone);box(x+1,-17,8,2,.98,.13,0xa32e2a)}
 mark(99)
 }
-return triangles.subarray(0,used)
+const output=triangles.subarray(0,used);output.coasts=coastlines;return output
 }
 
 </script><script>
@@ -1061,7 +1212,7 @@ vec3 panorama(vec3 d){
 }
 
 uniform highp int pass;
-uniform float maps;
+uniform float maps,tide;uniform sampler2D coastline;
 out vec4 frag;
 const vec3 sun=vec3(-1.22,1.,.59);
 float hash(vec2 p){vec3 q=fract(vec3(p.xyx)*.1031);q+=dot(q,q.yzx+33.33);return fract((q.x+q.y)*q.z);}
@@ -1093,6 +1244,9 @@ void main(){
  if(pass==2){frag=vec4(col*(.46+.42*max(0.,dot(L,N))),1.);return;}
  if(kind==8){
  vec2 p=P.xz;
+ float shore=texture(coastline,p/512.+.5).r;
+ vec2 groundPoint=p;
+ p+=vec2(.11,.24)*tide+vec2(.035*sin(P.z*.87+tide*.68),.047*sin(P.x*.74+tide*.92));
  float k=chop(p);
  vec2 d=(vec2(chop(p+vec2(.045,0)),chop(p+vec2(0,.045)))-k)*1.03;
  N=normalize(vec3(d.x,1.,d.y));
@@ -1101,8 +1255,11 @@ void main(){
  refl=mix(refl,panorama(reflect(-E,N)),.23);float fres=pow(1.-clamp(dot(E,N),0.,1.),4.);
  float spec=pow(max(0.,dot(H,N)),330.);
  float sunlit=shadow(P,vec3(0.,1.,0.));
- vec3 deep=mix(vec3(.02,.122,.174),vec3(.052,.255,.276),.5*noise(p*.066)+k*.5);
+ vec3 deep=mix(vec3(.02,.122,.174),vec3(.052,.255,.276),.5*noise(groundPoint*.066)+k*.5);
+ deep=mix(deep,vec3(.069,.39,.381),smoothstep(.04,.98,shore)*.77);
  col=mix(deep,refl,.18+.72*fres)+vec3(.91,.77,.53)*spec*2.;
+ float surf=shore+.039*(k-.5)+.017*sin(groundPoint.x*1.7+groundPoint.y*2.1+tide*1.7);
+ col=mix(col,vec3(.80,.89,.82),smoothstep(.886,1.,surf)*smoothstep(.31,.70,k)*.81);
  col*=.67+sunlit*.33;col=mix(col,vec3(.24,.42,.49),smoothstep(55.,170.,length(eye-P))*.44);
  frag=vec4(col,1.);return;
  }
@@ -1121,6 +1278,10 @@ void main(){
  vec3 mean=kind==0?vec3(.54,.49,.4):kind==1?vec3(.733,.694,.64):kind==2?vec3(.675,.557,.43):kind==3?vec3(.675,.565,.353):kind==4?vec3(.447,.38,.14):vec3(.377,.294,.223);
  float ao=1.,rough=.83,metal=.0;
  float variation=(noise(uv*.44)+noise(uv*2.16)-1.);
+ if(kind==4){
+ float brush=noise(P.xz*.069)+noise(P.xz*.21)*.41+.22*variation;
+ col*=mix(vec3(.62,.77,.8),vec3(1.21,1.14,.98),smoothstep(.26,1.07,brush));
+ }
  if(kind<6){
  vec3 detail=clamp(tex/mean,.16,1.75);
  if(kind==3)detail=vec3(dot(detail,vec3(.33)));
@@ -1270,6 +1431,7 @@ gl.enable(gl.DEPTH_TEST);gl.useProgram(light);gl.uniform1i(loc(light,'pass'),1)
 begin(shadow);gl.drawArrays(gl.TRIANGLES,0,count)
 bind(0,shadow.z);sampler(main,'sunmap',0);sampler(main,'reflected',1);sampler(post,'scene',5);sampler(post,'depth',6)
 let texturesReady=0,last=null
+coastTexture(gl,mesh);sampler(main,'coastline',9)
 let env=gl.createTexture();bind(8,env);params(D,true)
 gl.texParameteri(D,gl.TEXTURE_WRAP_S,gl.REPEAT)
 gl.texImage2D(D,0,gl.RGBA,1,1,0,gl.RGBA,gl.UNSIGNED_BYTE,new Uint8Array([157,183,207,255]))
@@ -1326,7 +1488,7 @@ function draw(w,h,_,cam){
  }
  for(let p of [post,main]){
  gl.useProgram(p);gl.uniform4fv(loc(p,'axes'),axes);gl.uniform4fv(loc(p,'screen'),screen);gl.uniform2f(loc(p,'resolution'),w,h)}
- gl.uniform1f(loc(main,'maps'),texturesReady);gl.uniform3f(loc(main,'target'),x,ty,z)
+ gl.uniform1f(loc(main,'tide'),performance.now()*.001);gl.uniform1f(loc(main,'maps'),texturesReady);gl.uniform3f(loc(main,'target'),x,ty,z)
  gl.uniform3f(loc(main,'eye'),x+B*dist*v,ty+u*dist,z+A*dist*v)
  gl.enable(gl.DEPTH_TEST);gl.clearColor(.71,.8,.85,1)
  bind(1,null);begin(mirror);gl.uniform1i(loc(main,'pass'),2);gl.drawArrays(gl.TRIANGLES,0,count)
