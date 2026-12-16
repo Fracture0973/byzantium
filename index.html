@@ -313,6 +313,99 @@ function key(){legend.innerHTML=(checks[0].checked?'<i></i>帝国疆域（约）
 window.onresize=draw
 
 </script><script>
+function timelineRenderer(cv,mesh,tags){
+ const g=cv.getContext('webgl2',{antialias:true,alpha:false,preserveDrawingBuffer:true})
+ if(!g)return null
+ const program=g.createProgram()
+ function compile(type,source){
+ const shader=g.createShader(type);g.shaderSource(shader,'#version 300 es\nprecision highp float;\n'+source);g.compileShader(shader)
+ if(!g.getShaderParameter(shader,g.COMPILE_STATUS))throw Error(g.getShaderInfoLog(shader))
+ g.attachShader(program,shader);g.deleteShader(shader)
+ }
+ compile(g.VERTEX_SHADER,`
+ layout(location=0) in vec3 point;
+ layout(location=1) in vec3 color;
+ layout(location=2) in vec3 phase;
+ uniform vec4 axes,view;
+ uniform float moment;
+ uniform bool light;
+ out vec3 rgb,world;
+ out vec3 shadowUV;
+ void main(){
+ vec3 p=point;
+ float a=clamp((moment-phase.x)/.36,0.,1.);
+ float damage=phase.z==3.?clamp((moment-7.1)*2.,0.,1.):phase.z==0.?0.:clamp((moment-5.06)*1.65,0.,1.);
+ if(phase.z==1.)damage*=clamp((6.77-moment)*1.7,0.,1.);
+ p.y=min(phase.y+25.*a*a*(.3+.7*a),phase.y+(p.y-phase.y)*(1.-.88*damage));
+ rgb=color*(1.-damage*.64);world=p;
+ vec3 sun=vec3((p.x+43.+.85*p.y)/122.,(p.z-.46*p.y)/122.,.8-p.y*.06);
+ shadowUV=.5+.5*sun;
+ if(light){gl_Position=vec4(sun,1.);return;}
+ vec2 d=p.xz-view.xy;
+ float l=dot(d,axes.yx),h=p.y-4.;
+ gl_Position=vec4((d.x*axes.x-d.y*axes.y)*view.z,(h*axes.w-l*axes.z)*view.w-.02,-(l*axes.w+h*axes.z)/1000.,1.);
+ }`)
+ compile(g.FRAGMENT_SHADER,`
+ in vec3 rgb,world,shadowUV;
+ uniform highp sampler2DShadow sunmap;
+ uniform bool light;
+ out vec4 result;
+ void main(){
+ if(light){result=vec4(1.);return;}
+ vec3 col=rgb;
+ if(world.y<-.01){
+ float x=world.x,z=world.z;
+ float wave=sin(z*5.+x*2.+sin(x*1.6)+sin(z*2.))+sin(z*11.+x*2.+sin(x*2.1+z));
+ col+=vec3(.014*wave+.105*smoothstep(1.65,2.,wave)+.012*sin(.39*x+.31*z));
+ }
+ if(all(lessThan(abs(shadowUV.xy-.5),vec2(.499)))){
+ float shade=texture(sunmap,shadowUV-vec3(0.,0.,.008));
+ col*=mix(vec3(.64,.71,.78),vec3(1.),shade);
+ }
+ result=vec4(col,1.);
+ }`)
+ g.linkProgram(program);if(!g.getProgramParameter(program,g.LINK_STATUS))throw Error(g.getProgramInfoLog(program))
+ g.useProgram(program)
+ const loc=n=>g.getUniformLocation(program,n),axes=loc('axes'),view=loc('view'),moment=loc('moment'),light=loc('light')
+ let data=new Float32Array(mesh.length/11*27+54),at=0,stops=[]
+ for(const [x,z] of [[-950,-950],[950,-950],[950,950],[-950,-950],[950,950],[-950,950]]){
+ data.set([x,-.05,z,.15,.49,.56,-2,0,0],at);at+=9
+ }
+ const order=tags.slice(0,-1).map((v,i)=>[...v,tags[i+1][0]]).sort((a,b)=>a[1]-b[1])
+ for(let [start,date,base,loss,end] of order){
+ for(let k=start;k<end;k+=11){
+ const c=mesh[k+9],f=mesh[k+10]/255,r=(c>>16)*f,b=(c&255)*f,green=((c>>8)&255)*f
+ for(let q=k;q<k+9;q+=3){
+ data[at++]=mesh[q];data[at++]=mesh[q+1];data[at++]=mesh[q+2]
+ data[at++]=r;data[at++]=green;data[at++]=b;data[at++]=date;data[at++]=base;data[at++]=loss
+ }}
+ stops.push([date,at/9])
+ }
+ let buf=g.createBuffer();g.bindBuffer(g.ARRAY_BUFFER,buf);g.bufferData(g.ARRAY_BUFFER,data,g.STATIC_DRAW);data=null
+ for(let i=0;i<3;i++){g.enableVertexAttribArray(i);g.vertexAttribPointer(i,3,g.FLOAT,false,36,i*12)}
+ let tex=g.createTexture(),fb=g.createFramebuffer(),target=g.TEXTURE_2D
+ g.bindTexture(target,tex);g.texStorage2D(target,1,g.DEPTH_COMPONENT24,2048,2048)
+ for(let [k,v] of [[g.TEXTURE_MAG_FILTER,g.LINEAR],[g.TEXTURE_MIN_FILTER,g.LINEAR],[g.TEXTURE_COMPARE_MODE,g.COMPARE_REF_TO_TEXTURE],[g.TEXTURE_WRAP_S,g.CLAMP_TO_EDGE],[g.TEXTURE_WRAP_T,g.CLAMP_TO_EDGE]])g.texParameteri(target,k,v)
+ g.bindFramebuffer(g.FRAMEBUFFER,fb);g.framebufferTexture2D(g.FRAMEBUFFER,g.DEPTH_ATTACHMENT,target,tex,0)
+ g.drawBuffers([g.NONE]);g.readBuffer(g.NONE)
+ if(g.checkFramebufferStatus(g.FRAMEBUFFER)!==g.FRAMEBUFFER_COMPLETE)throw Error('depth')
+ g.enable(g.DEPTH_TEST);g.clearColor(.15,.49,.56,1)
+ let lastSun=-100
+ return function drawEra(w,h,cam,t){
+ let [x,z,a,e,width]=cam,s=Math.max(w/width,h/(width*.92))
+ let count=6
+ for(let i=0;i<stops.length&&stops[i][0]<t;i++)count=stops[i][1]
+ g.uniform1f(moment,t)
+ g.uniform4f(axes,Math.cos(a),Math.sin(a),Math.sin(e),Math.cos(e));g.uniform4f(view,x,z,2*s/w,2*s/h)
+ if(Math.abs(t-lastSun)>.022||t!==lastSun&&Number.isInteger(t)){
+ g.bindTexture(target,null);g.bindFramebuffer(g.FRAMEBUFFER,fb);g.viewport(0,0,2048,2048);g.clear(g.DEPTH_BUFFER_BIT)
+ g.uniform1i(light,1);g.drawArrays(g.TRIANGLES,6,count-6);lastSun=t
+ }
+ g.bindFramebuffer(g.FRAMEBUFFER,null);g.bindTexture(target,tex);g.viewport(0,0,w,h);g.clear(g.COLOR_BUFFER_BIT|g.DEPTH_BUFFER_BIT)
+ g.uniform1i(light,0);g.drawArrays(g.TRIANGLES,0,count)
+ }
+}
+
 const phases=[
 [330,'新都落成','君士坦丁将古城拜占庭向西扩展。大皇宫与竞技场相邻，皇帝可以从宫廷进入看台。梅塞大道向西穿过君士坦丁广场，将仪式空间与居民区串联起来。'],
 [373,'跨越山谷的水道','新城逐渐向高地扩展，旧水道难以供水。瓦伦斯水道桥把水送过两座山丘之间的低谷，输水渠与蓄水池逐步连成网络。'],
@@ -329,15 +422,19 @@ function leaveUrban(){
  page.classList.remove('building');document.body.classList.remove('history')
 }
 function urban(j,filmMode=false){
- if(growth){growth.go(j,filmMode);return}
+ if(growth){growth.go(j,filmMode,!filmMode);return}
  document.body.classList.add('history');page.classList.add('building')
  page.innerHTML=`<div id="panorama"><canvas aria-label="君士坦丁堡建设过程，拖动旋转，滚轮缩放"></canvas><div id="eraTools"><button title="放大">＋</button><button title="缩小">−</button><button title="全城">全城</button></div></div><article id="era"></article><div id="eraTrack"><button id="eraRun"></button><div>${phases.map(([y])=>'<button>'+y+'</button>').join('')}</div></div>`
- const cv=page.querySelector('canvas'),ctx=cv.getContext('2d'),bio=page.querySelector('#era'),run=page.querySelector('#eraRun'),ticks=[...page.querySelectorAll('#eraTrack div button')]
+ const bio=page.querySelector('#era'),run=page.querySelector('#eraRun'),ticks=[...page.querySelectorAll('#eraTrack div button')]
+ let cv=page.querySelector('canvas')
  if(!urbanModel){
- const tags=[],mesh=buildCity(tags),out=new Float32Array(mesh.length)
- urbanModel={tags,mesh,out,draw:cityRenderer(null,out)}
- }
- const {tags,mesh,out,draw}=urbanModel
+ const tags=[],mesh=buildCity(tags)
+ let gpu=null,ctx=null,out,draw
+ try{gpu=timelineRenderer(cv,mesh,tags)}catch(err){console.warn(err);let clone=cv.cloneNode();cv.replaceWith(clone);cv=clone}
+ if(!gpu){ctx=cv.getContext('2d');out=new Float32Array(mesh.length);draw=cityRenderer(null,out)}
+ urbanModel={tags,mesh,out,draw,gpu,ctx,cv}
+ }else{cv.replaceWith(urbanModel.cv);cv=urbanModel.cv}
+ const {tags,mesh,out,draw,gpu,ctx}=urbanModel
  const shots=[[-12,5,-.55,.72,156],[-63,-20,-.23,.59,128],[-108,-5,-1.16,.81,190],[0,1,-.68,.48,94],[-98,-41,-1.96,.63,137],[-31,-12,-.38,.84,152],[-29,-20,-.09,.62,146],[-43,0,-.47,.89,249]]
  let t=j,from=j,cam=shots[j].slice(),origin=cam.slice(),start=0,raf=0,auto=false,external=false,alive=true,drag,frame,last=-10,pausedAt=0,moving=false
  function rebuild(){
@@ -363,12 +460,14 @@ function urban(j,filmMode=false){
  if(!alive||!cv.clientWidth)return
  let w=cv.clientWidth,h=cv.clientHeight,d=Math.min(Math.max(1.2,devicePixelRatio),Math.sqrt(1150000/(w*h)))
  w=Math.round(w*d);h=Math.round(h*d)
- if(!frame||cv.width!==w||cv.height!==h){cv.width=w;cv.height=h;frame=ctx.createImageData(w,h)}
- if(last!==t)rebuild()
+ if(!frame&&!gpu||cv.width!==w||cv.height!==h){cv.width=w;cv.height=h;if(ctx)frame=ctx.createImageData(w,h)}
+ if(!gpu&&last!==t)rebuild()
  let adj=cam.slice();adj[4]*=Math.max(1,h/(w*.92),w/h*.61)
- draw(w,h,frame.data,adj);ctx.putImageData(frame,0,0)
+ if(gpu)gpu(w,h,adj,t);else{draw(w,h,frame.data,adj);ctx.putImageData(frame,0,0)}
  ticks[cityIndex].style.setProperty('--done',Math.min(100,Math.max(0,(t-cityIndex)*100))+'%')
  }
+ let pending=0
+ function enqueue(){if(!pending)pending=requestAnimationFrame(()=>{pending=0;if(!moving)paint()})}
  function label(){run.textContent=moving||auto?'Ⅱ 暂停':'▶ 播放'}
  function pause(){
  if(moving)pausedAt=performance.now()
@@ -376,10 +475,10 @@ function urban(j,filmMode=false){
  }
  function tick(now){
  if(!alive||!moving)return
- let f=Math.max(0,Math.min(1,(now-start)/6000)),u=Math.min(1,f*2.5);u=u*u*(3-2*u)
+ let f=Math.max(0,Math.min(1,(now-start)/6000)),u=Math.min(1,f*1.85);u=u*u*u*(10+u*(-15+6*u))
  t=from+(cityIndex+1-from)*f
  cam=origin.map((v,i)=>v+(shots[cityIndex][i]-v)*u)
- cam[2]+=.105*f;paint()
+ cam[2]+=.105*f*f*(3-2*f);paint()
  if(f<1){raf=requestAnimationFrame(tick);return}
  moving=false;pausedAt=0
  if(auto)go((cityIndex+1)%8,false,true);else label()
@@ -389,10 +488,10 @@ function urban(j,filmMode=false){
  let [y,title,txt]=phases[n]
  bio.innerHTML='<small>CONSTANTINOPOLIS　 /　0'+(n+1)+'</small><h1>'+y+' <span>年</span></h1><h2>'+title+'</h2><p>'+txt+'</p><div>拖动旋转 · 滚轮缩放<br>建筑年代与受损范围为示意</div>'
  ticks.forEach((b,i)=>{b.classList.toggle('current',i===n);b.style.setProperty('--done',i<n?'100%':'0%')})
- if(n===0)origin=shots[0].slice();bio.scrollTop=0
- out.resetSun();last=-10;t=from=n;pausedAt=0;moving=true;start=performance.now();label();raf=requestAnimationFrame(tick)
+ if(n===0&&cityIndex===0&&t===0)origin=shots[0].slice();bio.scrollTop=0
+ out?.resetSun();last=-10;t=from=n;pausedAt=0;moving=true;start=performance.now();label();raf=requestAnimationFrame(tick)
  }
- growth={go,pause,destroy(){alive=false;pause();observer.disconnect();page.removeEventListener('pointerdown',stopBuild,true)}}
+ growth={go,pause,destroy(){alive=false;cancelAnimationFrame(pending);pause();observer.disconnect();page.removeEventListener('pointerdown',stopBuild,true)}}
  const observer=new ResizeObserver(paint);observer.observe(cv)
  ticks.forEach((b,i)=>b.onclick=()=>go(i))
  run.onclick=()=>{
@@ -403,8 +502,8 @@ function urban(j,filmMode=false){
  page.addEventListener('pointerdown',stopBuild,{capture:true});function stopBuild(e){if(moving&&!external&&!e.target.closest('button'))pause()}
  cv.onpointerdown=e=>{pause();drag=[e.clientX,e.clientY];cv.setPointerCapture(e.pointerId)}
  cv.onlostpointercapture=()=>drag=null
- cv.onpointermove=e=>{if(!drag)return;cam[2]-=(e.clientX-drag[0])*.007;cam[3]=Math.max(.19,Math.min(1.5,cam[3]+(e.clientY-drag[1])*.006));drag=[e.clientX,e.clientY];paint()}
- function zoom(f){pause();cam[4]=Math.max(36,Math.min(350,cam[4]*f));paint()}
+ cv.onpointermove=e=>{if(!drag)return;cam[2]-=(e.clientX-drag[0])*.007;cam[3]=Math.max(.19,Math.min(1.5,cam[3]+(e.clientY-drag[1])*.006));drag=[e.clientX,e.clientY];enqueue()}
+ function zoom(f){pause();cam[4]=Math.max(36,Math.min(350,cam[4]*f));enqueue()}
  cv.onwheel=e=>{e.preventDefault();zoom(Math.exp(e.deltaY*.001))}
  page.querySelectorAll('#eraTools button').forEach((b,i)=>b.onclick=()=>{if(i===2){pause();cam=shots[7].slice();paint()}else zoom(i?1.25:.8)})
  go(j,filmMode,!filmMode)
@@ -1299,7 +1398,7 @@ if(gl)return cityGPU(gl,mesh)
 function shadeCity(){shadow=true;raster(S,S,sun,null,0,0,0,0,1);shadow=false}
 if(custom){shadow=false;custom.shadeCity=shadeCity;custom.resetSun=()=>sun.fill(-999)}
 else shadeCity()
-return (w,h,pixels,[x,z,a,e,width])=>raster(w,h,new Float32Array(w*h),pixels,x,z,a,e,max(w/width,h/(width*.92)))
+let reused;return (w,h,pixels,[x,z,a,e,width])=>{if(reused?.length!==w*h)reused=new Float32Array(w*h);return raster(w,h,reused,pixels,x,z,a,e,max(w/width,h/(width*.92)))}
 }
 
 </script><script>
@@ -1556,7 +1655,7 @@ function dynasty(i=dyn.indexOf(reigning())){ const {hypot,acos}=Math;
 (()=>{
 let host=document.createElement('section')
 host.id='scene'
-host.innerHTML='<canvas id="view3" aria-label="君士坦丁堡三维复原，拖动旋转、滚轮缩放" tabindex="0"></canvas><div id="pins"></div><div id="modelTitle"><small>CONSTANTINOPOLIS　·　565 AD</small><h1>君士坦丁堡</h1><div>查士丁尼时代　·　皇城核心区三维示意复原</div></div><div id="modelTools"><button title="放大">＋</button><button title="缩小">−</button><button title="切换地标">'+icon('M20 10c0 6-8 12-8 12S4 16 4 10a8 8 0 1 1 16 0M15 10a3 3 0 1 1-6 0 3 3 0 1 1 6 0')+'</button><button title="恢复全景">'+home.innerHTML+'</button></div><div id="modelViews"><div>拖动环视　·　滚轮缩放　·　右键平移</div><div id="shots"></div></div>'
+host.innerHTML='<canvas id="view3" aria-label="君士坦丁堡三维复原，拖动旋转、滚轮缩放" tabindex="0"></canvas><div id="pins" hidden></div><div id="modelTitle"><small>CONSTANTINOPOLIS　·　565 AD</small><h1>君士坦丁堡</h1><div>查士丁尼时代　·　皇城核心区三维示意复原</div></div><div id="modelTools"><button title="放大">＋</button><button title="缩小">−</button><button title="切换地标">'+icon('M20 10c0 6-8 12-8 12S4 16 4 10a8 8 0 1 1 16 0M15 10a3 3 0 1 1-6 0 3 3 0 1 1 6 0')+'</button><button title="恢复全景">'+home.innerHTML+'</button></div><div id="modelViews"><div>拖动环视　·　滚轮缩放　·　右键平移</div><div id="shots"></div></div>'
 document.querySelector('main').append(host)
 let btn=document.createElement('button')
 btn.innerHTML=icon('M12 2L2 7v10l10 5 10-5V7L12 2ZM2 7l10 5 10-5M12 12v10')+'三维皇城'
@@ -1603,6 +1702,7 @@ function choose(i){halt();active=i;modelTitle.querySelector('h1').textContent=pr
 presets.forEach(([name,_,pt],i)=>{
 let b=document.createElement('button');b.innerText=name;b.onclick=()=>choose(i);shots.append(b)
 if(pt){let l=b.cloneNode(true);l.innerText=i===1?'圣索菲亚大教堂':i===5?'瓦伦斯水道桥':i===6?'狄奥多西陆墙':name;l.onclick=b.onclick;pins.append(l)}})
+let rasterFrame
 function paint(){
 if(host.hidden||!render)return
 let W=canvas.clientWidth,H=canvas.clientHeight
@@ -1610,9 +1710,9 @@ if(!W||!H)return
 let q=Math.min(Math.max(devicePixelRatio,1.34),Math.sqrt((gl?2700000:1550000)/(W*H)))
 let w=Math.round(W*q),h=Math.round(H*q)
 if(canvas.width!==w||canvas.height!==h){canvas.width=w;canvas.height=h}
-let im=ctx?.createImageData(w,h)
+if(ctx&&(rasterFrame?.width!==w||rasterFrame?.height!==h))rasterFrame=ctx.createImageData(w,h);let im=rasterFrame
 let adjusted=cam.slice();adjusted[4]*=Math.max(1,w/h/1.91);if(!gl){adjusted[4]*=1.2;adjusted[3]=Math.max(.49,cam[3]);adjusted[0]-=Math.sin(cam[2])*6;adjusted[1]-=Math.cos(cam[2])*6};if(active===7&&w/h<1)adjusted[4]*=.92;let point=render(w,h,im?.data,adjusted)
-if(ctx)ctx.putImageData(im,0,0)
+if(ctx)ctx.putImageData(im,0,0);if(!showPins)return
 let used=[]
 ;[...pins.children].forEach((el,i)=>{
 let [a,b]=point(...presets[i+1][2]);a/=q;b/=q
@@ -1650,7 +1750,7 @@ try{fallback()}catch(e){render=null;statusBox.innerHTML='三维加载失败　<b
 },350)
 }
 btn.onclick=open
-tabs.forEach((t,i)=>t.onclick=()=>{halt();host.hidden=true;btn.classList.remove('on');document.body.classList.remove('viewing');switchTo(i,i===2?0:index);if(i===2)urban(0)})
+tabs.forEach((t,i)=>t.onclick=()=>{halt();host.hidden=true;btn.classList.remove('on');document.body.classList.remove('viewing');switchTo(i,i===2?0:index);})
 function attach(){
 canvas.oncontextmenu=e=>e.preventDefault()
 canvas.onpointerdown=e=>{halt();canvas.setPointerCapture(e.pointerId);drag.set(e.pointerId,[e.clientX,e.clientY])}
