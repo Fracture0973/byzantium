@@ -575,7 +575,99 @@ function coastTexture(gl,mesh){
  gl.texParameteri(target,gl.TEXTURE_WRAP_T,gl.CLAMP_TO_EDGE)
  gl.activeTexture(gl.TEXTURE0)
 }
-function buildCity(historyMode){
+function buildCity(historyMode,rich=false){
+const batches=[]
+function detail(cx,cz,reach,build){
+ if(historyMode||!rich)return
+ batches.push({cx,cz,reach,build})
+}
+function edgeBeam(p,q,r,col,n=5){
+ let [dx,dy,dz]=q.map((a,i)=>a-p[i]),l=Math.hypot(dx,dy,dz),h=Math.hypot(dx,dz)
+ if(l<.0001)return
+ let u=h?[dz/h,0,-dx/h]:[1,0,0],v=[dy*u[2]/l,(dz*u[0]-dx*u[2])/l,-dy*u[0]/l]
+ function pt(A,i){let a=i*tau/n,c=r*cos(a),s=r*sin(a);return A.map((b,j)=>b+c*u[j]+s*v[j])}
+ for(let i=0;i<n;i++)quad(pt(p,i),pt(q,i),pt(q,i+1),pt(p,i+1),col)
+}
+function marbleColumn(x,z,y,h,r){
+ let Y=y+h
+ box(x,z,y,r*3,.12,r*3,sand)
+ ring(x,z,y+.12,r*1.38,.095,r*1.28,cream,10)
+ ring(x,z,y+.215,r*1.1,h-.54,r*.86,0xe1c8a5,12)
+ ring(x,z,Y-.325,r,.06,r*1.17,cream,10)
+ ring(x,z,Y-.265,r,.17,r*1.51,sand,10)
+ box(x,z,Y-.095,r*3.2,.095,r*3.2,cream)
+}
+function portico(){
+ for(let k of [-1,1]){
+ for(let j=0;j<9;j++){
+ let x=7+k*5.47,z=14+j*.94
+ marbleColumn(x,z,3.62,2.28,.104)
+ }
+ box(7+k*5.47,17.76,5.9,.48,.16,8.17,cream,lead)
+ for(let j=0;j<13;j++){
+ let x=1+j,z=18+k*2.46
+ box(x,z,3.658,.91,.052,.74,j%2?0xd2af7c:0xcc9569)
+ box(x,z,3.712,.29,.012,.29,j%2?0x763828:cream)
+ }
+ box(7,18+k*1.82,3.93,7.88,.12,.18,cream)
+ box(7+k*3.86,18,3.93,.18,.12,3.56,cream)
+ for(let j=0;j<21;j++)box(-4+j*1.1,33.94,5.46,.17,.22,.24,sand)
+ }
+ ring(7,18,3.95,.46,.25,.38,cream,18)
+ ring(7,18,4.2,.16,.46,.115,sand,14)
+ ring(7,18,4.66,.21,.23,.76,cream,24)
+ ring(7,18,4.9,.715,.025,.71,0x348d96,24)
+ ring(7,18,4.92,.12,.27,.04,gold,10)
+ for(let i=0;i<8;i++){
+ let a=tau*i/8
+ for(let j=0;j<7;j++){
+ let p=t=>[7+(.74+t*.39)*cos(a),4.91-.95*t*t,18+(.74+t*.39)*sin(a)]
+ edgeBeam(p(j/7),p((j+1)/7),.014,0xbbe0ca,4)
+ }}
+}
+function theatre(){
+ for(let sign of [-1,1]){
+ for(let j=0;j<7;j++){
+ let x=-18+sign*(8.4-j*.42),y=3.6+(7-j)*.39
+ for(let k=0;k<6;k++){
+ let z=-3.91+5.16*k
+ box(x,z,y,.37,.13,4.43,k%2?0xd2ad82:0xe3c59b,cream)
+ box(x+sign*.161,z,y+.12,.065,.105,4.43,sand)
+ for(let i=-2;i<=2;i++)box(x,z+i*.84,y+.13,.36,.012,.025,0x967962)
+ }
+ for(let k=0;k<6;k++){
+ let z=-1.34+5.16*k
+ box(x-sign*.13,z,y-.168,.18,.19,.61,cream)
+ box(x+sign*.089,z,y,.22,.06,.61,cream)
+ }}
+ for(let i=0;i<24;i++){
+ let x=-18+sign*8.4,z=-5.8+i*1.3
+ box(x,z,7.52,.43,.18,.44,sand)
+ box(x,z,6.31,.42,.14,.42,cream)
+ if(i<23){
+ let Z=z+.65
+ lancet(x+sign*.27,Z,3.56,.78,2.13,-sign*tau/4,0x433739,brick)
+ box(x+sign*.25,z,3.48,.38,2.67,.23,stone,cream)
+ }}
+ for(let i=0;i<15;i++){
+ let z=.16+i*1.58
+ box(-18+sign*.68,z,4.01,.135,.37,.14,cream)
+ }
+ box(-18+sign*.68,11.2,4.38,.124,.096,22.85,cream)
+ }
+ for(let i=0;i<13;i++){
+ let x=-25.98+i*1.33
+ box(x,-3.67,3.6,.32,2.61,.48,stone)
+ box(x,-3.67,6.21,.49,.13,.58,cream)
+ if(i<12)for(let j=0;j<5;j++)box(x+.19+j*.23,-3.73,3.65,.067,1.69,.09,0x623627)
+ }
+ for(let i=0;i<7;i++){
+ let z=2+i
+ box(-10.68,z,9.22,.38,.18,.39,cream)
+ if(i<6)box(-10.72,z+.5,7.86,.15,.49,.77,0x883843)
+ }
+}
+
 const mark=(t,y=3.4,loss=0)=>{if(historyMode)historyMode.push([used,t,y,loss])}
 let used=0,triangles=new Float32Array(240000*11);const tau=Math.PI*2,{sin,cos,sqrt,max,min,abs}=Math
 let seed=357,rand=()=>((seed=Math.imul(seed,1664525)+1013904223>>>0)/4294967296),pick=a=>a[Math.floor(rand()*a.length)]
@@ -630,6 +722,28 @@ const lead=0x899197,rib=0xb6b8b5,brick=0xb97151,blush=0xe1b397,sand=0xd2b189,dim
 // A semicircular opening with masonry trim in the local facade plane.
 function lancet(x,z,y,width,height,angle=0,fill=dim,trim=lime,bars=false){
 let r=width*.5,H=height-r,U=cos(angle),V=sin(angle),P=(dx,dy,d=0)=>[x+dx*U-d*V,y+dy,z+dx*V+d*U],Q=(t,R)=>P(cos(t)*R,H+sin(t)*R)
+if(bars||height>1.7||trim===0xbeb5a7)detail(x,z,67,()=>{
+ let t=Math.min(.113,width*.158),outer=r*1.22
+ const at=(angle,radius,d)=>P(cos(angle)*radius,H+sin(angle)*radius,d)
+ for(let j=0;j<10;j++){
+ let a=j*Math.PI/10,b=a+Math.PI/10
+ quad(at(a,r,0),at(a,r,t),at(b,r,t),at(b,r,0),0x977458)
+ quad(at(a,outer,0),at(b,outer,0),at(b,outer,t),at(a,outer,t),trim)
+ quad(at(a,r,t),at(a,outer,t),at(b,outer,t),at(b,r,t),j%2?trim:cream)
+ }
+ for(let sign of [-1,1]){
+ let a=sign*r,b=sign*outer
+ quad(P(a,0),P(a,H),P(a,H,t),P(a,0,t),0x977458)
+ quad(P(a,0,t),P(a,H,t),P(b,H,t),P(b,0,t),trim)
+ quad(P(b,0),P(b,H),P(b,H,t),P(b,0,t),sand)
+ }
+ quad(P(-outer,0),P(outer,0),P(outer,0,t+.042),P(-outer,0,t+.042),cream)
+ quad(P(-outer,0,t+.042),P(outer,0,t+.042),P(outer,-.046,t+.042),P(-outer,-.046,t+.042),sand)
+ if(bars||trim===0xbeb5a7){
+ for(let a of [-.82,0,.82])edgeBeam(P(0,H,.03),at(tau/4+a,r,.032),.013,0xcab999,4)
+ if(!bars)edgeBeam(P(0,0,.03),P(0,H,.03),.017,cream,4)
+ }
+})
 quad(P(-r,0),P(r,0),P(r,H),P(-r,H),fill)
 for(let i=0;i<10;i++){let a=i*tau/20,b=a+tau/20;tri(P(0,H),Q(a,r),Q(b,r),fill);quad(Q(a,r),Q(b,r),Q(b,r*1.22),Q(a,r*1.22),i%2?trim:cream)}
 for(let i of [-1,1])quad(P(i*r,0),P(i*r*1.18,0),P(i*r*1.18,H),P(i*r,H),trim)
@@ -639,7 +753,12 @@ function cup(x,z,y,r,h,start=0,span=tau,N=40){
 let p=(a,t,m=0)=>[x+(r+m)*cos(t)*cos(a),y+(h+m)*sin(t),z+(r+m)*cos(t)*sin(a)]
 for(let i=0;i<N;i++){
 let a=start+span*i/N,b=a+span/N
-for(let j=0;j<20;j++){let t=j*tau/80,u=t+tau/80
+let steps=rich?32:20
+for(let j=0;j<steps;j++){let t=j*tau/(4*steps),u=t+tau/(4*steps)
+if(rich&&j%4===2&&j<steps-3){
+let v=t+.009
+quad(p(a,t,.016),p(a,v,.016),p(b,v,.016),p(b,t,.016),0x787778)
+}
 let m=(a+b)/2;quad(p(a,t),p(m,t),p(m,u),p(a,u),lead);quad(p(m,t),p(b,t),p(b,u),p(m,u),lead)
 
 quad(p(a,t,.047),p(a+.018,t,.047),p(a+.018,u,.047),p(a,u,.047),rib)}
@@ -657,6 +776,38 @@ box(A[0],A[2],A[1],.15,h*.92,.15,0xaba69d);box(B[0],B[2],B[1],.22,.1,.22,rib)
 function cross(x,z,y,s){box(x,z,y,.085*s,1.38*s,.085*s,gold);box(x,z,y+.92*s,.77*s,.09*s,.09*s,gold);ring(x,z,y,.26*s,.34*s,.08*s,gold)}
 function basilica(x,z,y){
 const R=4.77
+detail(x,z,80,()=>{
+ for(let j of [-1,1]){
+ let Z=z+j*9.84
+ for(let i=-8;i<=8;i++){
+ let X=x+i*1.21
+ for(let h of [2.67,5.01]){
+ box(X,Z,y+h,1.21,.092,.22,cream)
+ for(let k of [-1,0,1])box(X+.39*k,Z+j*.083,y+h-.148,.125,.151,.184,sand)
+ }}
+ let p=(a,r,d)=>[x+cos(a)*r,y+6.3+sin(a)*r,z+j*(5.94+d)]
+ for(let i=0;i<48;i++){
+ let a=i*Math.PI/48,b=(i+1)*Math.PI/48
+ for(let r of [4.43,4.86]){
+ quad(p(a,r,0),p(a,r,.15),p(b,r,.15),p(b,r,0),sand)
+ quad(p(a,r,.15),p(a,r+.086,.15),p(b,r+.086,.15),p(b,r,.15),cream)
+ }
+ quad(p(a,4.51,.066),p(b,4.51,.066),p(b,4.86,.066),p(a,4.86,.066),i%3?brick:stone)
+ }
+ for(let i=-10;i<=10;i++)box(x+i*.47,z+j*6.02,y+10.91,.206,.145,.255,cream)
+ }
+ for(let i=0;i<40;i++){
+ let a=tau*i/40
+ for(let k of [11.31,12.65]){
+ let arc=(q,R,h)=>[x+R*cos(q),y+k+h,z+R*sin(q)]
+ let b=a+tau/40
+ quad(arc(a,4.96,0),arc(a,4.96,.085),arc(b,4.96,.085),arc(b,4.96,0),rib)
+ quad(arc(a,4.96,.085),arc(a,4.69,.123),arc(b,4.69,.123),arc(b,4.96,.085),lead)
+ }}
+ ring(x,z,y+16.588,.54,.099,.37,lead,28)
+ ring(x,z,y+16.685,.315,.055,.288,gold,24)
+})
+
 box(x,z,y,22.4,5.32,19.3,blush,lead)
 for(let k of [.4,2.76,5.24])box(x,z,y+k,22.56,.16,19.46,cream)
 for(let e of [-1,1]){
@@ -665,7 +816,7 @@ for(let k=-8;k<=8;k++)for(let j of [0,1])lancet(x+1.21*k,Z,y+.58+j*2.46,.67,1.61
 for(let k of [-1,1]){
 let X=x+k*9.9
 box(X,Z-e*.35,y,2.15,6.35,2.26,sand,lead,.4)
-for(let j=0;j<3;j++)lancet(X,Z+e*.79,y+.45+j*1.92,.44,1.13)
+for(let j=0;j<3;j++)lancet(X,Z+e*.811,y+.45+j*1.92,.51,1.2,e>0?0:Math.PI,glass,stone,true)
 }
 let A=z+e*6.15,B=z+e*9.73
 quad([x-9.5,y+6.9,A],[x+9.5,y+6.9,A],[x+9.5,y+5.47,B],[x-9.5,y+5.47,B],lead)
@@ -684,7 +835,7 @@ let X=x+i*5.03
 box(X,Z-e*.05,y+5.21,1.58,5.19,3.72,blush,lead,.34)
 box(X,Z+e*2.18,y+5.19,1.58,2.83,1.34,sand,lead,.43)
 for(let k of [6.39,8.57,10.25])box(X,Z-e*.03,y+k,1.67,.12,3.81,cream,lead)
-lancet(X,Z+e*1.83,y+9,.35,.86)
+lancet(X,Z+e*1.89,y+9,.4,.94,e>0?0:Math.PI,glass,brick,true)
 }
 }
 for(let e of [-1,1]){
@@ -755,6 +906,14 @@ quad(arc(a,-thickness*.5),arc(b,-thickness*.5),arc(b,thickness*.5),arc(a,thickne
 box(x+n*w/2,z,y+h,n*w+.34,.14,thickness+.16,sand)}
 function bastion(x,z,y,r,H){
 box(x,z,y,r,H,r,lime,0x978571)
+if(r>2){
+ box(x,z,y+H-.23,r+.25,.13,r+.25,stone)
+ box(x,z,y+H-.095,r+.37,.1,r+.37,cream)
+ for(let side of [-1,1])for(let j of [-1,0,1]){
+ box(x+side*(r*.5+.035),z+j*.32*r,y+H-.63,.25,.42,.23,sand)
+ box(x+j*.32*r,z+side*(r*.5+.035),y+H-.63,.23,.42,.25,sand)
+ }
+}
 for(let k=1;k<5;k++)box(x,z,y+k*H/5,r+.035,.14,r+.035,brick)
 for(let e of [-1,1]){
 for(let i=-1;i<=1;i++)box(x+i*r*.37,z+e*r*.42,y+H,r*.23,.48,r*.21,sand,roof,.08)
@@ -810,13 +969,49 @@ ring(x,z,4.5,.67,6.9,.51,0x985537,22)
 for(let k=0;k<10;k++)ring(x,z,4.56+k*.74,.7-k*.016,.052,.7-k*.016,0xbe8b58,16)
 box(x,z,11.4,1.53,.44,1.53,cream)
 const patina=0x586952
-ring(x,z,12.26,.78,.52,.58,patina,10,true,.44)
-for(let e of [-1,1])for(let f of [-1,1])box(x+e*.47,z+f*.16,11.81,.11,.57,.11,patina)
-box(x+.58,z,12.58,.32,.59,.37,patina)
-box(x+.84,z,12.99,.56,.23,.31,patina)
-ring(x,z,12.68,.28,.65,.22,patina)
-ring(x,z,13.33,.16,.27,.14,patina)
-box(x+.4,z,13.18,.72,.09,.1,patina)
+const darkBronze=0x40594c
+function cast(ax,ay,az,w,h,d,col=patina,tilt=0){
+ const C=cos(tilt),S=sin(tilt)
+ function P(i,j){
+ let a=i*tau/12,b=(j-4)*tau/16,u=w*cos(a)*cos(b),v=h*sin(b)
+ return [x+ax+u*C-v*S,ay+u*S+v*C,z+az+d*sin(a)*cos(b)]
+ }
+ for(let i=0;i<12;i++)for(let j=0;j<8;j++)quad(P(i,j),P(i+1,j),P(i+1,j+1),P(i,j+1),col)
+}
+function link(r,...path){
+ for(let i=1;i<path.length;i++){
+ let v=([a,b,c])=>[x+a,b,z+c]
+ edgeBeam(v(path[i-1]),v(path[i]),r,darkBronze,7)
+ }
+}
+box(x,z,11.83,1.68,.09,1.68,stone)
+cast(-.08,12.57,0,.644,.242,.216)
+cast(-.46,12.58,0,.277,.273,.228)
+cast(.365,12.63,0,.23,.272,.192)
+cast(.506,12.89,0,.38,.165,.145,patina,1.13)
+cast(.747,13.13,0,.235,.115,.107,patina,-.59)
+cast(.914,13.01,0,.092,.082,.091,darkBronze)
+link(.048,[.27,12.81,0],[.392,13.095,0],[.566,13.23,0])
+link(.049,[-.64,12.68,0],[-.84,12.48,.01],[-.87,12.1,.04],[-.97,12.01,.06])
+for(let e of [-1,1]){
+ let b=e*.128
+ link(.034,[.6,13.18,b*.48],[.565,13.32,b*.69])
+ cast(-.45,12.456,b,.142,.19,.095)
+ link(.058,[-.45,12.45,b],[-.56+.1*e,12.18,b],[-.54+.1*e,11.965,b])
+ cast(-.52+.1*e,11.96,b,.089,.06,.064,darkBronze)
+ if(e<0)link(.062,[.37,12.58,b],[.4,12.24,b],[.43,11.95,b])
+ else link(.06,[.37,12.58,b],[.697,12.43,b],[.58,12.19,b])
+ link(.067,[-.08,12.87,b],[.102,12.68,e*.225],[.011,12.43,e*.219])
+}
+cast(-.08,13.032,0,.161,.326,.161,darkBronze,.14)
+cast(-.119,13.416,0,.119,.15,.114)
+ring(x-.119,z,13.487,.139,.084,.092,darkBronze,16)
+cast(-.174,13.603,0,.168,.072,.065,darkBronze,.14)
+link(.052,[.004,13.203,.114],[.193,13.195,.192],[.422,13.326,.202])
+cast(.447,13.345,.202,.056,.076,.057)
+link(.053,[-.07,13.19,-.106],[.123,13.117,-.207],[.28,13.17,-.196])
+cast(.28,13.28,-.196,.104,.104,.104,0xad8944)
+for(let i=0;i<5;i++)link(.04,[-.19,13.275,.04*i-.08],[-.34,13.013,.083*i-.166],[-.53,12.802,.093*i-.186])
 box(-5.1,10.3,3.53,5.3,4.4,4.3,blush,lead)
 lancet(-5.1,8.1,3.58,2.43,3.88,Math.PI,0x52412a,cream)
 dome(-5.1,10.3,7.93,2.1,lead,20)
@@ -1045,7 +1240,26 @@ let h=.92+rand()*1.85,w=2+rand()*1.34,d=1.56+rand()*1.53
 let walls=pick([lime,stone,cream,0xd4a887,0xf1dbb3]),tiles=pick([roof,0xba7253,0x984732,0xc58155,0x995744])
 let H=y+h-.05
 box(a,b,y-.55,w,h+.5,d,walls)
-box(a,b,H,w+.22,.105,d+.2,0x835431,tiles,.46+rand()*.42)
+let rise=.46+rand()*.42;box(a,b,H,w+.22,.105,d+.2,0x835431,tiles,rise)
+detail(a,b,44,()=>{
+ let Z=b+d*.5,XX=a+w*.5
+ box(a,Z,y+.7,.59,.088,.159,stone)
+ for(let i of [-1,1]){
+ box(a+i*.249,Z,y-.08,.064,.8,.108,sand)
+ box(a+i*.105,Z+.034,y-.05,.19,.72,.035,0x623627)
+ box(a+i*.054,Z+.073,y+.26,.036,.05,.038,0xb28746)
+ for(let j of [-1,1]){
+ let X=a+w*.265*i,front=b+j*(d/2+.033),Y=y+h*.52
+ box(X,front,Y,.035,.46,.033,0x835431)
+ box(X,front,Y+.268,.35,.035,.038,0x835431)
+ box(X,front,Y+.46,.46,.07,.15,stone)
+ box(X,front,Y-.043,.45,.058,.168,sand)
+ if(h>1.66&&j===1)for(let u of [-1,1])box(X+u*.244,front,Y,.123,.43,.056,0x614430)
+ }}
+ box(a,b,H+.097+rise,w*.67,.073,.116,0x984732,tiles,.044)
+ for(let i of [-1,1])for(let j of [-1,1])edgeBeam([a+i*(w+.22)*.5,H+.11,b+j*(d+.2)*.5],[a+i*(w+.22)*.32,H+.11+rise,b],.043,tiles,5)
+})
+
 if(historyMode)continue
 if(a>-58||b<-19||a<-85){
 box(a,b+d/2,y-.17,.44,.87,.04,0x573d30)
@@ -1075,6 +1289,7 @@ church(-49,-19,3.3,2.17)
 mark(2.33)
 hall(-84,-18,3.4,8,3.5,5,sand,roof)
 mark(.24)
+portico()
 for(let x of [-6,20])hall(x,18,3.5,4.5,3.2,22)
 for(let z of [10,26])hall(7,z,3.5,22,3.8,4.6,cream)
 for(let x of [-3,17])dome(x,26,7.8,1.78)
@@ -1109,6 +1324,7 @@ for(let j=0;j<2;j++)lancet(x,z,10.82+j*1.43,.51,1.05,e===1?-tau/4:tau/4,glass,st
 for(let i=0;i<7;i++)tree(-8.01,-14.1+i*1.96,3.4)
 mark(.33)
 let hx=-18
+theatre()
 box(hx,10,3.49,16,.1,32,0xd5a879);ring(hx,24.5,3.51,5.87,.08,5.87,0xd5a879,36)
 for(let j=0;j<7;j++){
 let r=8.4-j*.42,h=3.6+(7-j)*.39
@@ -1116,6 +1332,14 @@ for(let sign of [-1,1])box(hx+sign*r,9,3.5,.49,h-3.5,31,stone,cream)
 for(let i=0;i<32;i++){
 let pt=(a,k,y)=>[hx+k*cos(a*Math.PI/32),y,24.5+k*sin(a*Math.PI/32)]
 quad(pt(i,r,h),pt(i+1,r,h),pt(i+1,r-.44,h),pt(i,r-.44,h),cream)
+let a=i+.015,b=i+.98
+if(i%4!==0){
+quad(pt(a,r-.06,h+.14),pt(b,r-.06,h+.14),pt(b,r-.39,h+.14),pt(a,r-.39,h+.14),cream)
+quad(pt(a,r-.39,h),pt(b,r-.39,h),pt(b,r-.39,h+.14),pt(a,r-.39,h+.14),sand)
+quad(pt(a,r-.061,h+.14),pt(b,r-.061,h+.14),pt(b,r-.061,h+.23),pt(a,r-.061,h+.23),stone)
+}else{
+quad(pt(a,r,h+.069),pt(b,r,h+.069),pt(b,r-.43,h+.069),pt(a,r-.43,h+.069),lime)
+}
 for(let k of [r,r-.44])quad(pt(i,k,h),pt(i+1,k,h),pt(i+1,k,3.45),pt(i,k,3.45),stone)
 }}
 for(let s of [-1,1]){for(let j=0;j<24;j++)box(hx+s*8.4,-5.8+j*1.3,6.3,.26,1.44,.26,cream)
@@ -1138,6 +1362,17 @@ for(let x of [-45,-39,-33,1,7])box(x,x<0?50:45,0,1.42,.67,13,0x835431)
 function ship(x,z,s){
 let angle=sin(x*12+z)*.91,co=cos(angle),si=sin(angle)
 let p=(a,b,h)=>[x+(a*co-b*si)*s,h*s,z+(b*co+a*si)*s]
+detail(x,z,75,()=>{
+ for(let j of [-1,1]){
+ edgeBeam(p(0,0,5.16),p(j*2.84,0,1.2),.021*s,0x573d30,4)
+ edgeBeam(p(0,0,4.72),p(j*1.48,.78,1),.017*s,0x835431,4)
+ edgeBeam(p(j*2,-.92,.97),p(j*2,.92,.97),.048*s,0x623627)
+ edgeBeam(p(-2,j*.9,.94),p(2,j*.9,.94),.061*s,0x835431)
+ for(let i=-3;i<=3;i++)edgeBeam(p(i*.5,j*.86,.93),p(i*.5,j*.86,1.19),.028*s,0x623627)
+ edgeBeam(p(-1.5,j*.86,1.19),p(1.5,j*.86,1.19),.03*s,0x97603d)
+ }
+ edgeBeam(p(-2,0,5.04),p(2,0,3.66),.052*s,0x614430,6)
+})
 for(let i=0;i<9;i++){
 let sail=(u,h)=>p(3.6*u-1.8,.48*sin(u*Math.PI),1.69+h*(3.26-1.25*u))
 let a=i/9,b=(i+1)/9
@@ -1172,7 +1407,22 @@ mark(7.16)
 for(let x of [-5,17]){box(x,-17,3.4,.12,6,.12,stone);box(x+1,-17,8,2,.98,.13,0xa32e2a)}
 mark(99)
 }
-const output=triangles.subarray(0,used);output.coasts=coastlines;return output
+const core=used/11*3,tilesets=[]
+if(rich){
+ const groups=new Map()
+ for(let v of batches){
+ const key=[Math.floor(v.cx/18),Math.floor(v.cz/18),v.reach].join(',')
+ if(!groups.has(key))groups.set(key,[])
+ groups.get(key).push(v)
+ }
+ for(let [key,list] of groups){
+ let first=used/11*3
+ for(let v of list)v.build()
+ let [x,z,reach]=key.split(',').map(Number)
+ tilesets.push({x:x*18+9,z:z*18+9,reach,first,size:used/11*3-first})
+ }
+}
+const output=triangles.subarray(0,used);output.core=core;output.ranges=tilesets;output.coasts=coastlines;return output
 }
 
 </script><script>
@@ -1296,15 +1546,26 @@ void main(){
 }
 if(kind==0||kind==1){
  if(abs(P.x-6.)<13.4&&abs(P.z+7.45)<10.5&&P.y>5.){
- float courses=abs(fract(P.y*9.)-.5);
+ float courses=abs(fract(P.y*8.)-.5);
  float joints=1.-smoothstep(.04,.12,courses);
- col*=1.+.08*variation-joints*.088;
+ float seam=abs(fract((A.x>A.z?P.z:P.x)*2.64+.5*mod(floor(P.y*8.+.5),2.))-.5);
+ float strength=1.-smoothstep(.18,.58,fwidth(P.y*8.));
+ col*=1.+.08*variation-strength*(joints*.16+.09*(1.-smoothstep(.02,.064,seam)));
  }
 
  float band=1.-smoothstep(.015,.054,abs(fract(P.y*1.39)-.5));
  if(A.y<.2&&kind==0)col*=1.-vec3(.065,.16,.18)*band;
  col*=.94+.22*variation;
- }else if(kind==2){col*=vec3(.89,.89,.91);ao*=.95;}
+ }else if(kind==2){
+ col*=vec3(.9,.89,.91);ao*=.95;
+ vec2 tile=vec2(abs(A.x)>abs(A.z)?P.z:P.x,P.y)*vec2(6.8,9.);
+ float amount=1.-smoothstep(.17,.65,max(fwidth(tile.x),fwidth(tile.y)));
+ float edge=1.-smoothstep(.015,.155,abs(fract(tile.y)-.5));
+ float ribbed=cos(tile.x*6.283185);
+ col*=1.+amount*(.088*ribbed-.21*edge+.12*(hash(floor(tile))-.5));
+ vec3 tangent=A.x>A.z?vec3(0.,0.,1.):vec3(1.,0.,0.);
+ N=normalize(N+.21*amount*sin(tile.x*6.283185)*tangent);
+ }
  else if(kind==3){metal=.48;rough=.44+variation*.12;col*=vec3(.82,.84,.85);}
  else if(kind==6){col*=vec3(.52,.65,.8);metal=.46;rough=.24;}
  else if(kind==7){metal=.74;rough=.29;}
@@ -1401,7 +1662,7 @@ for(let i=0;i<mesh.length;i+=11){
  let c=mesh[i+9],kind=mat(c)
  for(let k=0;k<9;k+=3){
  buf[j++]=mesh[i+k];buf[j++]=mesh[i+k+1];buf[j++]=mesh[i+k+2];buf[j++]=(c>>16)/255;buf[j++]=((c>>8)&255)/255;buf[j++]=(c&255)/255;buf[j++]=kind}}
-let count=j/7
+let count=j/7,core=mesh.core,ranges=mesh.ranges
 for(let [x,z] of [[-1280,-1280],[1280,-1280],[1280,1280],[-1280,-1280],[1280,1280],[-1280,1280]]){buf.set([x,-.06,z,0,0,0,8],j);j+=7}
 gl.bindBuffer(gl.ARRAY_BUFFER,gl.createBuffer());gl.bufferData(gl.ARRAY_BUFFER,buf,gl.STATIC_DRAW)
 for(let a=0;a<2;a++){gl.enableVertexAttribArray(a);gl.vertexAttribPointer(a,3+a,gl.FLOAT,false,28,12*a)}
@@ -1428,7 +1689,7 @@ function target(w,h,only=false){
 function begin(t){gl.bindFramebuffer(FB,t.id);gl.viewport(0,0,t.w,t.h);gl.clear(gl.COLOR_BUFFER_BIT|gl.DEPTH_BUFFER_BIT)}
 let shadow=target(2048,2048,true),frame,mirror
 gl.enable(gl.DEPTH_TEST);gl.useProgram(light);gl.uniform1i(loc(light,'pass'),1)
-begin(shadow);gl.drawArrays(gl.TRIANGLES,0,count)
+begin(shadow);gl.drawArrays(gl.TRIANGLES,0,core)
 bind(0,shadow.z);sampler(main,'sunmap',0);sampler(main,'reflected',1);sampler(post,'scene',5);sampler(post,'depth',6)
 let texturesReady=0,last=null
 coastTexture(gl,mesh);sampler(main,'coastline',9)
@@ -1491,8 +1752,15 @@ function draw(w,h,_,cam){
  gl.uniform1f(loc(main,'tide'),performance.now()*.001);gl.uniform1f(loc(main,'maps'),texturesReady);gl.uniform3f(loc(main,'target'),x,ty,z)
  gl.uniform3f(loc(main,'eye'),x+B*dist*v,ty+u*dist,z+A*dist*v)
  gl.enable(gl.DEPTH_TEST);gl.clearColor(.71,.8,.85,1)
- bind(1,null);begin(mirror);gl.uniform1i(loc(main,'pass'),2);gl.drawArrays(gl.TRIANGLES,0,count)
- begin(frame);bind(1,mirror.c);gl.uniform1i(loc(main,'pass'),0);gl.drawArrays(gl.TRIANGLES,0,count+6)
+ bind(1,null);begin(mirror);gl.uniform1i(loc(main,'pass'),2);gl.drawArrays(gl.TRIANGLES,0,core)
+ begin(frame);bind(1,mirror.c);gl.uniform1i(loc(main,'pass'),0);gl.drawArrays(gl.TRIANGLES,0,core)
+ for(const tile of ranges){
+ let dx=tile.x-x,dz=tile.z-z,l=dx*B+dz*A,side=dx*A-dz*B
+ let depth=dist-l*v
+ if(depth< -21||depth>tile.reach*2.3+17||Math.abs(side)>Math.max(0,depth)*.52+21)continue
+ gl.drawArrays(gl.TRIANGLES,tile.first,tile.size)
+ }
+ gl.drawArrays(gl.TRIANGLES,count,6)
  gl.bindFramebuffer(FB,null);gl.viewport(0,0,w,h);gl.disable(gl.DEPTH_TEST)
  bind(5,frame.c);bind(6,frame.z);gl.useProgram(post);gl.drawArrays(gl.TRIANGLES,0,3)
  return (X,Y,Z)=>{let l=(X-x)*B+(Z-z)*A,d=dist-l*v-(Y-ty)*u
@@ -1504,7 +1772,7 @@ return draw
 
 </script><script>
 function cityRenderer(gl,custom){
-const mesh=custom||buildCity(),S=2048,sun=new Float32Array(S*S),{cos,sin,min,max,abs}=Math
+const mesh=custom||buildCity(null,!!gl),S=2048,sun=new Float32Array(S*S),{cos,sin,min,max,abs}=Math
 let shadow=true
 function raster(w,h,depth,pix,X,Z,A,E,s){
 const a=cos(A),b=sin(A),u=sin(E),v=cos(E),cx=w*.5,cy=h*.51
@@ -1825,9 +2093,9 @@ document.querySelector('nav').prepend(btn)
 tabs[2].lastChild.textContent='城市发展'
 const presets=[
 ['皇城',[1,-3,-.79,.177,68,10.4],null,'君士坦丁堡','查士丁尼时代 · 皇城与历史半岛','以圣索菲亚大教堂、竞技场和大皇宫为中心，向西延伸至城墙。复原取 565 年为时间截面。为了能在同一视野中辨认建筑，压缩了街区距离，放大了重要地标。住宅、树木、船只和岸线为示意。','https://www.thebyzantinelegacy.com/constantinople','君士坦丁堡遗址档案'],
-['圣索菲亚',[6,-7.45,-.48,.175,48,11.45],[6,21.5,-7.45],'圣索菲亚大教堂','562 年重建穹顶 · 实景与建筑史对照','参照南侧和东侧航拍，调整了主穹顶曲线、四十扇鼓座窗、两侧半穹顶、弧形窗列与东端后殿。主穹顶直径约 31.9 米，室内最高点约 55.6 米。这里采用 562 年重新祝圣后的建筑形态，省略奥斯曼时期的宣礼塔和后世增建。屋面色泽和部分立面属于推测。','https://www.thebyzantinelegacy.com/hagia-sophia','建筑测量与历史','https://internasional.republika.co.id/berita/qd5zgw1889817816/turki-hagia-sophia-warisan-dari-sultan-muhammad-alfatih','航拍照片'],
-['竞技场',[-18,11,.47,.66,71,5.8],[-18,9,13],'君士坦丁堡竞技场','南端拱廊 · 方尖碑与青铜蛇柱','南端由一系列厚重的砖砌拱券支承。中央隔离带上从北向南依次是狄奥多西方尖碑、蛇柱和砌石方尖碑。蛇柱按完整三蛇形态作示意。看台、皇帝包厢和起跑门的上部已不存，依据历史描述重建。','https://www.thebyzantinelegacy.com/hippodrome','竞技场遗存与图录','https://www.nextleveloftravel.com/turkey/3-days-in-istanbul-itinerary/','方尖碑与蛇柱实景'],
-['大皇宫',[6,16,-.34,.57,54,6],[8,7.7,21],'大皇宫','临海宫苑 · 推测复原','宫殿群位于竞技场与马尔马拉海之间。现存马赛克和柱廊庭院遗迹只能解释宫区的一部分，年代亦有争议。此处以多重院落、柱廊、门楼与临海台地表现空间关系，未将现存遗迹全部归入 565 年。','https://www.thebyzantinelegacy.com/mosaic-museum','宫殿考古资料','https://www.byzantium1200.com/augustaion.html','奥古斯塔广场复原参考'],
+['圣索菲亚',[6,-7.45,-.48,.177,39,11.05],[6,21.5,-7.45],'圣索菲亚大教堂','562 年重建穹顶 · 实景与建筑史对照','参照南侧和东侧航拍，调整了主穹顶曲线、四十扇鼓座窗、两侧半穹顶、弧形窗列与东端后殿。主穹顶直径约 31.9 米，室内最高点约 55.6 米。这里采用 562 年重新祝圣后的建筑形态，省略奥斯曼时期的宣礼塔和后世增建。屋面色泽和部分立面属于推测。','https://www.thebyzantinelegacy.com/hagia-sophia','建筑测量与历史','https://internasional.republika.co.id/berita/qd5zgw1889817816/turki-hagia-sophia-warisan-dari-sultan-muhammad-alfatih','航拍照片'],
+['竞技场',[-18,11,.47,.66,56,5.8],[-18,9,13],'君士坦丁堡竞技场','南端拱廊 · 方尖碑与青铜蛇柱','南端由一系列厚重的砖砌拱券支承。中央隔离带上从北向南依次是狄奥多西方尖碑、蛇柱和砌石方尖碑。蛇柱按完整三蛇形态作示意。看台、皇帝包厢和起跑门的上部已不存，依据历史描述重建。','https://www.thebyzantinelegacy.com/hippodrome','竞技场遗存与图录','https://www.nextleveloftravel.com/turkey/3-days-in-istanbul-itinerary/','方尖碑与蛇柱实景'],
+['大皇宫',[6,16,-.31,.79,39,6],[8,7.7,21],'大皇宫','临海宫苑 · 推测复原','宫殿群位于竞技场与马尔马拉海之间。现存马赛克和柱廊庭院遗迹只能解释宫区的一部分，年代亦有争议。此处以多重院落、柱廊、门楼与临海台地表现空间关系，未将现存遗迹全部归入 565 年。','https://www.thebyzantinelegacy.com/mosaic-museum','宫殿考古资料','https://www.byzantium1200.com/augustaion.html','奥古斯塔广场复原参考'],
 ['金角湾',[-11,-37,2.94,.36,94,4],[28,1,-42],'金角湾','北岸港湾 · 海墙与码头','沿水岸设置单道海墙，参考实景中的砖石砌体，配合塔楼与木栈桥表现滨水街区。现存海墙经历多次重修，码头数量、港池和船只均为示意。','https://www.thebyzantinelegacy.com/sea-walls','海墙遗迹与年代'],
 ['水道桥',[-74,-27,.26,.32,62],[-72,11,-28],'瓦伦斯水道桥','双层拱券 · 城市供水','参照现存石砌桥身，重建上下两层连续拱券与顶部水渠。桥梁是远距离供水网络的一段，模型仅表现跨谷部分，拱数和街区距离已压缩。','https://www.thebyzantinelegacy.com/valens-aqueduct','水道桥实景与历史','https://ryoko.info/01en/istanbul/jpg/043istanbul.jpg','双层石拱照片'],
 ['陆墙',[-131,-14,-1.09,.44,74],[-136,10,-15],'狄奥多西陆墙','双重城墙 · 塔楼与护城壕','从城外向内可见护城壕、外墙、两墙之间的台地和更高的内墙。塔楼按现存方塔、砖带和石砌墙面重建。各段修复年代不同，城门形制及塔距仅供理解结构。','https://www.thebyzantinelegacy.com/theodosian-walls','陆墙的实景与测绘'],
@@ -1883,7 +2151,7 @@ if(!el.hidden){used.push([a,b]);el.style.left=a+'px';el.style.top=b+'px'}
 })
 }
 function request(){if(!id)id=requestAnimationFrame(()=>{id=0;paint()})}
-function zoomBy(f){cam[4]=Math.min(340,Math.max(active===1?20:16,cam[4]*f));request()}
+function zoomBy(f){cam[4]=Math.min(340,Math.max(active===1?16:12,cam[4]*f));request()}
 const statusBox=document.createElement('div')
 statusBox.style.cssText='position:absolute;top:45%;width:100%;text-align:center;z-index:3'
 host.append(statusBox)
