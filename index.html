@@ -684,7 +684,30 @@ function quad(a,b,c,d,col){tri(a,b,c,col);tri(a,c,d,col)}
 function box(x,z,y,w,h,d,col,top=col,rise=0){
 let p=[x-w/2,y,z-d/2],q=[x+w/2,y,z-d/2],r=[x+w/2,y,z+d/2],s=[x-w/2,y,z+d/2],up=a=>[a[0],y+h,a[2]],A=up(p),B=up(q),C=up(r),D=up(s)
 quad(p,A,B,q,col);quad(q,B,C,r,col);quad(r,C,D,s,col);quad(s,D,A,p,col)
-if(rise){let a=[x-w*.32,y+h+rise,z],b=[x+w*.32,y+h+rise,z];quad(A,B,b,a,top);tri(B,C,b,top);quad(C,D,a,b,top);tri(D,A,a,top)}
+if(rise&&max(w,d)>5){
+ let Y=y+h,L=max(w,d)*.5,S=min(w,d)*.5,M=L-S*.78
+ let p=(u,v,l=0)=>[x+(w>d?u:v),Y+l,z+(w>d?v:u)]
+ let l=p(-M,0,rise),r=p(M,0,rise)
+ for(let j of [-1,1]){
+ quad(p(-L,j*S),p(L,j*S),r,l,top)
+ tri(p(j*L,-S),p(j*L,S),j>0?r:l,top)
+ }
+ detail(x,z,66,()=>{
+ let tile=top===roof,cap=tile?0x984732:rib
+ edgeBeam(l,r,.074,cap,8)
+ for(let j of [-1,1]){
+ for(let k of [-1,1])edgeBeam(p(k*L,j*S),k>0?r:l,.052,cap,6)
+ edgeBeam(p(-L,j*S),p(L,j*S),.056,cap,6)
+ if(tile&&S<1.1)for(let i=-L+.09;i<L;i+=.146){
+ let t=min(1,(L-abs(i))/(L-M))
+ edgeBeam(p(i,j*S,.012),p(i,j*S*(1-t),rise*t+.012),.026,0xba7253,4)
+ }
+ if(tile&&S>=1.1)for(let i=-L+.055;i<L;i+=.146)edgeBeam(p(i,j*S,.019),p(i,j*(S-.145),rise*.145/S+.019),.034,cap,5)
+ for(let i=-L+.16;i<L;i+=.37)edgeBeam(p(i,j*(S-.19),-.19),p(i,j*(S+.024),-.105),.052,0x623627,4)
+ }
+ })
+}
+else if(rise){let a=[x-w*.32,y+h+rise,z],b=[x+w*.32,y+h+rise,z];quad(A,B,b,a,top);tri(B,C,b,top);quad(C,D,a,b,top);tri(D,A,a,top)}
 else quad(A,B,C,D,top)}
 function ring(x,z,y,r,h,R,col,n=12,cap=true,ratio=1){
 for(let i=0;i<n;i++){let a=tau*i/n,b=tau*(i+1)/n,at=(t,l,k)=>[x+l*cos(t),y+k,z+ratio*l*sin(t)],A=at(a,R,h),B=at(b,R,h)
@@ -1057,11 +1080,35 @@ arcade(-26,-3.96,3.64,12,1.33,2.54,.48)
 
 let fs=239
 function flor(){fs=(Math.imul(fs,1664525)+1013904223)>>>0;return fs/4294967296}
+
+// Intersecting, inclined leaf clusters, with a separate silhouette for each crown.
+let leafSeed=7111
+function leafRand(){leafSeed=(Math.imul(leafSeed,1664525)+1013904223)>>>0;return leafSeed/4294967296}
+function crown(x,y,z,r,h,thin=false,n=3){
+ let angle=leafRand()*tau, c=thin?0x34523a:[0x586734,0x66723d,0x596b42,0x74804a][Math.floor(leafRand()*4)]
+ for(let i=0;i<n;i++){
+ let a=angle+i*Math.PI/n,tilt=(i%2?1:-1)*r*.39
+ let p=(u,v)=>[x+u*r*cos(a)-v*tilt*sin(a),y+v*h,z+u*r*sin(a)+v*tilt*cos(a)]
+ quad(p(-1,-1),p(1,-1),p(1,1),p(-1,1),c)
+ triangles[used-12]=-1;triangles[used-1]=-2
+ }
+ quad([x-r,y,z-r],[x+r,y+.1,z-r],[x+r,y,z+r],[x-r,y-.1,z+r],c)
+ triangles[used-12]=-1;triangles[used-1]=-2
+}
 function tree(x,z,y){
 let h=1.15+flor()*2.05
 const narrow=flor()<.42,r=narrow?.29+flor()*.18:.62+flor()*.48
 ring(x,z,y,.087,h*.6,.054,0x614430,6)
 let detailed=x>-55&&x<39&&z>-37&&z<42
+if(rich){
+ crown(x,y+h*(narrow?.82:.65),z,r*1.15,h*(narrow?.62:.45),narrow,4)
+ for(let i=0;i<(narrow?4:7);i++){
+ let a=i*2.4,b=r*(narrow?.38:.66),X=x+b*cos(a),Z=z+b*sin(a),Y=y+h*(.45+leafRand()*.41)
+ edgeBeam([x,y+.3*h,z],[X,Y,Z],.032,0x614430,4)
+ crown(X,Y,Z,r*(.38+.33*leafRand()),h*.23,narrow,2)
+ }
+ return
+}
 let n=detailed?9:5,m=detailed?7:3
 let P=(i,j)=>{
 let t=i*tau/n,f=j/m
@@ -1119,6 +1166,7 @@ function asian(z,t){
 function grove(x,y,z,size){
  const col=fraction()<.52?0x334832:0x41502a
  const thin=fraction()<.14,r=(.62+fraction()*.72)*size*(thin?.53:1),h=r*(thin?3.35:1.16)
+ if(rich){crown(x,y+h*.39,z,r*1.42,h*.96,thin);return}
  const top=[x+.15*r,y+h,z-.12*r]
  let a=[x+r*.75,y-.49,z],u=[x+r*.93,y+h*.59,z]
  for(let j=1;j<=5;j++){
@@ -1215,6 +1263,7 @@ mark(-2)
 if(!historyMode){
 for(let i=0;i<2500;i++){let [x,y,z]=hill(rand()*300-150,rand()*49+6)
 let a=.48+rand()*.91
+if(rich){crown(x,y+.55*a,z,1.22*a,1.21*a);continue}
 ring(x,z,y-.34,a*.89,a*.98,a*.68,pick([0x334832,0x41502a,0x656f36]),6,false);ring(x,z,y-.34+a*.98,a*.68,a*.5,.12,0x656f36,6)}
 for(let i=0;i<520;i++){let [x,y,z]=hill(rand()*158-108,rand()*16+4)
 let w=1.2+rand()*1.7,h=1.87+rand()*1.38
@@ -1235,14 +1284,57 @@ let when=(a<-84?2:a<-40?1:0)+Math.floor(f*2.6)
 let ruin=(b<-12&&a>-56&&a<8||a>-60&&a<-31&&b<9)&&f<.68
 mark(when+.04+f*.55,y,ruin?(f<.52?1:2):a<-80&&f>.78?3:0)
 }
+if(!historyMode&&rich&&y>3.39&&a<-30){
+ let z=b+1.6
+ for(let j of [-1,1]){
+ let X=a+j*2.04,Z=z+.18*j*cos(a*.16)
+ quad([a,3.413,z-.46],[a,3.413,z+.46],[X,3.413,Z+.46],[X,3.413,Z-.46],0xa69579)
+ }
+}
 if(rand()<.16){tree(a,b,y-.2);tree(a+1,b-1,y-.2);continue}
 let h=.92+rand()*1.85,w=2+rand()*1.34,d=1.56+rand()*1.53
 let walls=pick([lime,stone,cream,0xd4a887,0xf1dbb3]),tiles=pick([roof,0xba7253,0x984732,0xc58155,0x995744])
 let H=y+h-.05
-box(a,b,y-.55,w,h+.5,d,walls)
+// Turn each plot with the road. Rotate both the base mesh and its close detail.
+let yaw=.16*sin(a*.17)+.12*cos(b*.25)+.09*sin(a*17+b),ca=cos(yaw),sa=sin(yaw)
+function turnPlot(start){
+ for(let i=start;i<used;i+=11)for(let j=i;j<i+9;j+=3){
+ let X=triangles[j]-a,Z=triangles[j+2]-b
+ triangles[j]=a+X*ca-Z*sa;triangles[j+2]=b+X*sa+Z*ca
+ }}
+let startPlot=used
+box(a,b,y-.82,w,h+.77,d,walls)
 let rise=.46+rand()*.42;box(a,b,H,w+.22,.105,d+.2,0x835431,tiles,rise)
 detail(a,b,44,()=>{
+ let beginPlot=used
  let Z=b+d*.5,XX=a+w*.5
+ box(a,b,y-.27,w+.068,.43,d+.066,0x977458)
+ box(a,b,H-.091,w+.127,.088,d+.125,0x623627)
+ let style=Math.abs(Math.floor(a*99+b))%7
+ if(h>1.79){
+ box(a,b,y+.88,w+.05,.07,d+.05,style%2?0x614430:cream)
+ for(let i of [-1,1])for(let j of [-1,1]){
+ let X=a+i*(w*.5-.058),T=b+j*(d*.5-.058)
+ box(X,T,y+.94,.143,H-y-.94,.144,style%2?0x614430:stone)
+ box(a+j*w*.5,b+i*.25*d,y+.34,.064,.31,.23,glass)
+ }}
+ if(style<3&&h>1.5){
+ let j=style===1?-1:1,U=b+j*(d*.5+.22),W=w*.73
+ box(a,U,y+.89,W,.086,.54,0x835431)
+ for(let k=-3;k<=3;k++){
+ let X=a+k*W/6
+ box(X,U+j*.247,y+.97,.047,.41,.047,0x623627)
+ if(k%2)edgeBeam([X,y+.53,U-j*.24],[X,y+.91,U+j*.21],.04,0x623627,4)
+ }
+ box(a,U+j*.247,y+1.37,W+.06,.059,.06,0x835431)
+ }
+ if(style>=4){
+ let X=a-.23*w,T=b+.16*d
+ box(X,T,H+.14,.272,rise+.31,.287,stone)
+ box(X,T,H+rise+.45,.33,.066,.34,cream)
+ box(X,T,H+rise+.522,.18,.018,.19,dim)
+ }
+
  box(a,Z,y+.7,.59,.088,.159,stone)
  for(let i of [-1,1]){
  box(a+i*.249,Z,y-.08,.064,.8,.108,sand)
@@ -1258,9 +1350,10 @@ detail(a,b,44,()=>{
  }}
  box(a,b,H+.097+rise,w*.67,.073,.116,0x984732,tiles,.044)
  for(let i of [-1,1])for(let j of [-1,1])edgeBeam([a+i*(w+.22)*.5,H+.11,b+j*(d+.2)*.5],[a+i*(w+.22)*.32,H+.11+rise,b],.043,tiles,5)
+ turnPlot(beginPlot)
 })
 
-if(historyMode)continue
+if(historyMode){turnPlot(startPlot);continue}
 if(a>-58||b<-19||a<-85){
 box(a,b+d/2,y-.17,.44,.87,.04,0x573d30)
 for(let side of [-1,1]){
@@ -1274,12 +1367,74 @@ if(a>-57&&b>-36&&b<41){
 if(flor()<.23)tree(a-w*.54,b+d*.49,y-.19)
 if(flor()<.36){box(a,b+d*.5,y+.72,.89,.09,.57,roof,roof,.11);box(a,b+d*.5,y-.1,.65,.12,.61,stone)}
 }}
+turnPlot(startPlot)
 }
 mark(.05)
+for(let x of [-38,-68,-122])box(x,3,3.357,1.84,.072,45,0xa69579)
 box(-55,-7,3.35,113,.095,3.8,0xe3c697)
 for(let i=0;i<60;i++){let a=-32-i*1.4;for(let z of [-9,-5])box(a,z,3.4,.24,1.7,.24,cream)}
 for(let z of [-9,-5])box(-73,z,5.1,84,.27,.61,cream,roof,.3)
 for(let x of [-48,-77]){ring(x,-7,3.4,6,.24,6,cream,28);ring(x,-7,3.5,.84,8,.68,0x9c624a);ring(x,-7,11.5,1,.45,1,cream);ring(x,-7,11.95,.32,1,.16,gold)}
+// Pedestrians in the portico give the broad ceremonial street a human scale.
+function pedestrian(x,z,a,s,c){
+ let skin=0xb47a52,cloth=0xe0ceb1, hair=0x473128
+ function P(u,y,v){return [x+s*(u*cos(a)-v*sin(a)),3.46+s*y,z+s*(v*cos(a)+u*sin(a))]}
+ function tube(u,y,v,r,h,R,col){let [X,Y,Z]=P(u,y,v);ring(X,Z,Y,r*s,h*s,R*s,col,9)}
+ function line(A,B,r,col){edgeBeam(P(...A),P(...B),s*r,col,6)}
+ for(let j of [-1,1]){
+ line([j*.048,.2,0],[j*.055,.024,.059*j],.028,skin)
+ line([j*.055,.022,.059*j-.024],[j*.055,.022,.059*j+.062],.029,hair)
+ line([j*.088,.51,0],[j*.134,.36,-.045*j],.041,c)
+ line([j*.134,.36,-.045*j],[j*.126,.235,.055-.077*j],.026,skin)
+ }
+ tube(0,.122,0,.132,.227,.084,c)
+ tube(0,.344,0,.091,.17,.118,c)
+ tube(0,.347,0,.095,.018,.095,hair)
+ tube(0,.508,0,.117,.055,.055,cloth)
+ tube(0,.544,0,.042,.059,.042,skin)
+ tube(0,.58,.01,.045,.079,.065,skin)
+ tube(0,.653,0,.071,.055,.048,c===0x886250?cloth:hair)
+ tube(0,.697,0,.049,.021,.02,c===0x886250?cloth:hair)
+}
+detail(-39,-7,36,()=>{
+ for(let i=0;i<14;i++){
+ let X=-31-i*.82-leafRand()*.23,Z=-7+(leafRand()-.5)*1.88
+ if((X+40)**2+(Z+7)**2<2)continue
+ pedestrian(X,Z,leafRand()*tau,.79+.26*leafRand(),[0x886250,0xc1a884,0x673e43,0x526571,0xb38353,0x776b51][i%6])
+ }
+})
+// Stone gutters, portico bases and stalls along the Mese
+detail(-42,-7,46,()=>{
+ for(let j of [-1,1]){
+ for(let k=0;k<54;k++){
+ let X=-31.8-k*.84
+ box(X,-7+j*1.57,3.437,.831,.078,.22,k%3?stone:sand)
+ }
+ for(let k=0;k<30;k++){
+ let X=-32-k*1.4,Z=-7+j*2
+ box(X,Z,3.4,.45,.18,.45,sand)
+ ring(X,Z,3.57,.216,.117,.163,cream,8)
+ box(X,Z,4.91,.35,.133,.35,stone)
+ box(X,Z,5.045,.45,.084,.45,cream)
+ }
+ for(let k=0;k<14;k++){
+ let X=-32.7-k*2.8,Z=-7+j*1.64
+ if((k+(j+1))%4===0||abs(X+48)<5)continue
+ for(let e of [-1,1])box(X+.88*e,Z-j*.59,3.46,.045,1.03,.045,0x835431)
+ for(let u=0;u<8;u++){
+ let pt=(i,v)=>[X-.99+i*.2475,4.76-.27*v-.062*sin(v*Math.PI),Z+j*(.32-1.02*v)]
+ for(let v=0;v<4;v++)quad(pt(u,v/4),pt(u+1,v/4),pt(u+1,(v+1)/4),pt(u,(v+1)/4),u%2?cream:k%2?0x984736:0x546f74)
+ }
+ box(X,Z-j*.29,3.46,1.59,.37,.42,0x835431)
+ for(let n=-2;n<=2;n++){
+ let x=X+n*.283,z=Z-j*.29,r=.091+leafRand()*.043
+ ring(x,z,3.83,r*.54,.18,r,brick,9)
+ ring(x,z,4.01,r,.086,.053,stone,9)
+ ring(x,z,4.096,.052,.07,.064,brick,8)
+ }
+ }
+ }
+})
 box(-2,7.4,2.7,55,.8,49.2,0xd2b997)
 westernDistrict();mark(3.19);basilica(6,-7.45,3.5);mark(3.34);augustaion()
 mark(1.25)
@@ -1433,11 +1588,14 @@ layout(location=1) in vec4 albedo;
 uniform vec4 axes,screen;
 uniform vec3 target;
 uniform highp int pass;
-out vec3 P;
+out vec3 P;out vec2 leafUV;
 flat out vec4 tint;
 const vec3 sun=vec3(-1.22,1.,.59);
 void main(){
  P=position;tint=albedo;
+ int code=int(albedo.a)-20;
+ leafUV=vec2(code==1||code==2?1.:0.,code>=2?1.:0.);
+ if(code>=0)tint.a=10.;
  if(pass==1){
  vec2 p=position.xz-vec2(-45.,0.)-position.y*sun.xz;
  gl_Position=vec4(p/120.,.8-position.y/15.,1.);return;
@@ -1448,7 +1606,7 @@ void main(){
  float z=screen.z-(t*axes.w+v.y*axes.z);
  gl_Position=vec4((v.x*axes.x-v.z*axes.y)*screen.x,(v.y*axes.w-t*axes.z)*screen.y-screen.w*z,z-.8,z);
 }`
-const F=`in vec3 P;
+const F=`in vec3 P;in vec2 leafUV;uniform sampler2D leafMap;
 flat in vec4 tint;
 uniform sampler2D sunmap,reflected;
 uniform highp sampler2DArray colorMap,normalMap,materialMap;
@@ -1471,11 +1629,11 @@ float noise(vec2 p){
  return mix(mix(hash(i),hash(i+vec2(1,0)),f.x),mix(hash(i+vec2(0,1)),hash(i+1.),f.x),f.y);
 }
 float shadow(vec3 pos,vec3 normal){
- vec3 p=pos+normal*.046;
+ vec3 p=pos+normal*.029;
  vec2 uv=(p.xz+vec2(45,0)-sun.xz*p.y)/240.+.5;
  if(any(greaterThan(abs(uv-.5),vec2(.499))))return 1.;
- float z=.9-p.y/30.-.0027;
- vec2 st=uv*2048.-.5;
+ float z=.9-p.y/30.-.0019;
+ vec2 st=uv*3072.-.5;
  ivec2 b=ivec2(floor(st));
  vec2 a=fract(st);
  vec4 v=step(vec4(z),vec4(texelFetch(sunmap,b,0).r,texelFetch(sunmap,b+ivec2(1,0),0).r,texelFetch(sunmap,b+ivec2(0,1),0).r,texelFetch(sunmap,b+1,0).r));
@@ -1491,6 +1649,13 @@ void main(){
  if(dot(N,E)<0.)N=-N;
  vec3 col=tint.rgb;
  int kind=int(tint.a+.1);
+ if(kind==10){
+ vec4 leaves=texture(leafMap,leafUV);
+ if(leaves.a<.42)discard;
+ float sh=pass==2?1.:shadow(P,vec3(0.,1.,0.));
+ vec3 sunSide=vec3(1.13,1.06,.79)*(leaves.r*.86+.44);
+ frag=vec4(col*mix(vec3(.45,.53,.61),sunSide,sh)*(.47+leaves.r*.82),1.);return;
+ }
  if(pass==2){frag=vec4(col*(.46+.42*max(0.,dot(L,N))),1.);return;}
  if(kind==8){
  vec2 p=P.xz;
@@ -1520,7 +1685,8 @@ void main(){
  vec2 uv;
  if(A.y>.72){uv=P.xz;if(kind==2&&A.x>A.z)uv=uv.yx;}
  else uv=vec2(A.x>A.z?P.z:P.x,P.y);
- float scale=kind==0?1.73:kind==1?3.5:kind==2?2.45:kind==3?5.2:kind==4?8.:2.7;
+ if(kind==2)uv=A.x>A.z?P.zx:P.xz;
+ float scale=kind==0?2.32:kind==1?2.7:kind==2?1.85:kind==3?5.2:kind==4?8.:2.7;
  vec3 coord=vec3(uv*vec2(1.,-1.)/scale,float(min(kind,5)));
  vec3 tex=texture(colorMap,coord).rgb;
  vec3 arm=texture(materialMap,coord).rgb;
@@ -1535,16 +1701,47 @@ void main(){
  if(kind<6){
  vec3 detail=clamp(tex/mean,.16,1.75);
  if(kind==3)detail=vec3(dot(detail,vec3(.33)));
- col*=mix(vec3(1.),detail,maps*(kind==3?.25:kind==4?.48:kind==0?.62:.88));
+ col*=mix(vec3(1.),detail,maps*(kind==3?.29:kind==4?.65:kind==0?.76:kind==2?.53:.85));
  ao=mix(1.,arm.r,maps*.7);
  rough=mix(.76,arm.g,maps*.7);
  N=normalize(N+(T*norm.x+B*norm.y)*maps*(kind==3?.18:.78));
+ }
+ if(kind==4){
+ float dry=.57*noise(P.xz*.173)+.31*noise(P.xz*.51)+.12*noise(P.xz*2.4);
+ vec3 soil=mix(vec3(.26,.312,.175),vec3(.607,.518,.387),smoothstep(.28,.63,dry));
+ col=mix(soil,col,.28)*(.94+.27*variation);
  }
  if(kind==3&&length(P.xz-vec2(6.,-7.45))<4.84&&P.y>16.23){
  vec3 nn=normalize((P-vec3(6.,16.18,-7.45))*vec3(1.,1.48,1.));
  N=normalize(mix(N,nn,.89));
 }
 if(kind==0||kind==1){
+ float moss=noise(uv*.77+3.)*.54+noise(uv*3.65)*.32+noise(uv*13.)*.14;
+ float stain=noise(uv*vec2(6.21,.69))*.49+noise(uv*vec2(1.77,.17))*.51;
+ col*=1.-vec3(.34,.31,.27)*smoothstep(.49,.88,stain)*smoothstep(.25,.72,moss);
+ if(A.y<.3){
+ col*=1.-vec3(.39,.34,.32)*(1.-smoothstep(3.32,4.22,P.y+.32*(moss-.5)));
+ float brickCourse=P.y*12.7+.018*variation;
+ vec2 brickUV=vec2(uv.x*3.82+floor(brickCourse)*.501,brickCourse);
+ vec2 f=abs(fract(brickUV)-.5);
+ float seams=smoothstep(.388,.498,max(f.x,f.y));
+ float fade=1.-smoothstep(.48,1.35,fwidth(brickCourse));
+ float clay=smoothstep(.46,.68,moss+.18*stain);
+ if(kind==1){
+ col*=mix(vec3(1.),vec3(.91,.70,.59),clay*.78);
+ col*=1.+fade*clay*((hash(floor(brickUV))-.5)*.27+.18*seams);
+ }
+ }
+ if(A.y>.97&&P.y>3.37&&P.y<3.69){
+ vec2 slabs=P.xz*vec2(1.58,2.54);
+ slabs.x+=floor(slabs.y)*.5;
+ vec2 f=abs(fract(slabs)-.5);
+ float fade=1.-smoothstep(.34,1.,fwidth(slabs.y));
+ float joints=smoothstep(.447,.50,max(f.x,f.y)+variation*.026);
+ col=mix(col,vec3(.64,.571,.469),.43)*(.87+.20*moss+fade*(.18*(hash(floor(slabs))-.5)-.54*joints));
+ rough=.63+.22*moss;
+ }
+
  if(abs(P.x-6.)<13.4&&abs(P.z+7.45)<10.5&&P.y>5.){
  float courses=abs(fract(P.y*8.)-.5);
  float joints=1.-smoothstep(.04,.12,courses);
@@ -1557,16 +1754,26 @@ if(kind==0||kind==1){
  if(A.y<.2&&kind==0)col*=1.-vec3(.065,.16,.18)*band;
  col*=.94+.22*variation;
  }else if(kind==2){
- col*=vec3(.9,.89,.91);ao*=.95;
- vec2 tile=vec2(abs(A.x)>abs(A.z)?P.z:P.x,P.y)*vec2(6.8,9.);
- float amount=1.-smoothstep(.17,.65,max(fwidth(tile.x),fwidth(tile.y)));
- float edge=1.-smoothstep(.015,.155,abs(fract(tile.y)-.5));
- float ribbed=cos(tile.x*6.283185);
- col*=1.+amount*(.088*ribbed-.21*edge+.12*(hash(floor(tile))-.5));
+ vec2 tile=uv*vec2(7.,5.4);
+ float amount=1.-smoothstep(.24,.83,length(fwidth(tile)));
+ float edge=1.-smoothstep(.02,.139,abs(fract(tile.y)-.5));
+ float rib=cos(tile.x*6.283185);
+ vec2 cell=floor(tile+.5);
+ float kiln=hash(cell)*.22+noise(uv*1.34)*.24+noise(uv*.45)*.27-.375;
+ col=mix(col,vec3(.66,.40,.29),.23)*vec3(.86,.90,.94);
+ col*=1.+.23*variation+amount*(.15*rib-.29*edge+kiln);
  vec3 tangent=A.x>A.z?vec3(0.,0.,1.):vec3(1.,0.,0.);
- N=normalize(N+.21*amount*sin(tile.x*6.283185)*tangent);
+ N=normalize(N+.37*amount*sin(tile.x*6.283185)*tangent);
  }
- else if(kind==3){metal=.48;rough=.44+variation*.12;col*=vec3(.82,.84,.85);}
+ else if(kind==3){metal=.53;rough=.47+variation*.19;
+ float weather=noise(uv*1.73)*.43+noise(uv*.63)*.57;
+ col*=vec3(.73,.79,.83)*(.87+.26*weather);
+ if(A.y>.72){
+ vec2 sheet=uv*vec2(1.87,1.18);
+ float stepY=abs(fract(sheet.y)-.5);
+ float fade=1.-smoothstep(.2,.85,length(fwidth(sheet)));
+ col*=1.+fade*(.14*(hash(floor(sheet))-.5)-.24*(1.-smoothstep(.0,.035,stepY)));
+ }}
  else if(kind==6){col*=vec3(.52,.65,.8);metal=.46;rough=.24;}
  else if(kind==7){metal=.74;rough=.29;}
  else if(kind==9){col*=.89+.46*variation+.4*noise(uv*15.);}
@@ -1578,9 +1785,9 @@ if(kind==0||kind==1){
  vec3 c=pow(max(col,vec3(.01)),vec3(2.2));
  vec3 f0=mix(vec3(.04),c,metal);
  vec3 spec=D*(f0+(1.-f0)*pow(1.-max(0.,dot(E,H)),5.))/(4.*(nv*(1.-g)+g)*(NdotL*(1.-g)+g));
- vec3 sky=vec3(.295,.38,.506)*(.63+.37*N.y);
- vec3 ambient=(sky+vec3(.19,.115,.064)*(.65-.58*N.y))*ao;
- vec3 radiance=c*ambient+(c*(1.-metal*.6)+spec*.83)*vec3(1.98,1.55,1.08)*NdotL*vis;
+ vec3 sky=vec3(.276,.36,.495)*(.63+.37*N.y);
+ vec3 ambient=(sky+vec3(.16,.105,.078)*(.65-.58*N.y))*ao;
+ vec3 radiance=c*ambient+(c*(1.-metal*.6)+spec*.83)*vec3(2.24,1.91,1.52)*NdotL*vis;
  if(metal>.01){vec3 R=reflect(-E,N);
  vec3 environment=mix(vec3(.16,.12,.09),panorama(R),smoothstep(-.32,.24,R.y));
  radiance+=environment*metal*(.138+.38*pow(1.-nv,3.))*ao;
@@ -1626,15 +1833,15 @@ void main(){
  float l=length(delta);
  ao+=max(0.,dot(norm,delta)/max(.0001,l)-.07)/(1.+.48*l*l);
  }
- color*=1.-min(.54,ao*.12);
+ color*=1.-min(.54,ao*.107);
  float dist=max(0.,z-screen.z*.58);
  float fog=1.-exp(-dist*(.0067+sunlight*.002)*min(1.,80./screen.z));
- color=mix(color,mix(vec3(.69,.757,.825),horizon,.37),clamp(fog-.155,0.,.96));
+ color=mix(color,mix(vec3(.53,.657,.78),horizon,.28),clamp(fog-.105,0.,.96));
  color=mix(color,sky,smoothstep(190.,430.,z-screen.z));
  }
  color=clamp((color-.45)*1.085+.45,0.,1.);
  color*=1.-.29*dot(uv-.5,uv-.5);
- frag=vec4(color+(hash(gl_FragCoord.xy)-.5)*.013,1.);
+ frag=vec4(color+(hash(gl_FragCoord.xy)-.5)*.006,1.);
 }`
 function program(v,f){
  const p=gl.createProgram()
@@ -1643,7 +1850,7 @@ function program(v,f){
  if(!gl.getProgramParameter(p,gl.LINK_STATUS))throw Error(gl.getProgramInfoLog(p))
  return p
 }
-const main=program(V,F),post=program(postV,postF),light=program(V,'void main(){}')
+const main=program(V,F),post=program(postV,postF),light=program(V,'in vec2 leafUV; flat in vec4 tint;uniform sampler2D leafMap;void main(){if(tint.a==10.&&texture(leafMap,leafUV).a<.42)discard;}')
 const loc=(p,n)=>gl.getUniformLocation(p,n)
 let buf=new Float32Array(mesh.length/11*21+42),j=0
 function mat(c){
@@ -1652,6 +1859,7 @@ function mat(c){
  if([0x586343,0xb4a379,0x8c9055,0x879458,0x789055,0x768155,0x879366,0x829060,0x94855a].includes(c))return 4
  if([0x835431,0x623627,0x824029,0x573d30,0x97603d,0x614430].includes(c))return 5
  if([0x463735,0x332c2c,0x35373a,0x433739,0x484144,0x4a4242,0x49322d].includes(c))return 6
+ if([0xb47a52,0xe0ceb1,0x473128,0x886250,0xc1a884,0x673e43,0x526571,0xb38353,0x776b51,0x984736,0x546f74].includes(c))return 11
  if(c===0xf7b53f)return 7
  if([0x334832,0x41502a,0x656f36].includes(c))return 9
  if((c>>16)<((c>>8)&255))return 9
@@ -1659,9 +1867,9 @@ function mat(c){
  return 0
 }
 for(let i=0;i<mesh.length;i+=11){
- let c=mesh[i+9],kind=mat(c)
+ let c=mesh[i+9],kind=mat(c),flag=mesh[i+10]
  for(let k=0;k<9;k+=3){
- buf[j++]=mesh[i+k];buf[j++]=mesh[i+k+1];buf[j++]=mesh[i+k+2];buf[j++]=(c>>16)/255;buf[j++]=((c>>8)&255)/255;buf[j++]=(c&255)/255;buf[j++]=kind}}
+ buf[j++]=mesh[i+k];buf[j++]=mesh[i+k+1];buf[j++]=mesh[i+k+2];buf[j++]=(c>>16)/255;buf[j++]=((c>>8)&255)/255;buf[j++]=(c&255)/255;buf[j++]=flag===-1?20+k/3:flag===-2?(k===0?20:k===3?22:23):kind}}
 let count=j/7,core=mesh.core,ranges=mesh.ranges
 for(let [x,z] of [[-1280,-1280],[1280,-1280],[1280,1280],[-1280,-1280],[1280,1280],[-1280,1280]]){buf.set([x,-.06,z,0,0,0,8],j);j+=7}
 gl.bindBuffer(gl.ARRAY_BUFFER,gl.createBuffer());gl.bufferData(gl.ARRAY_BUFFER,buf,gl.STATIC_DRAW)
@@ -1687,9 +1895,25 @@ function target(w,h,only=false){
  return {id,z,c,w,h}
 }
 function begin(t){gl.bindFramebuffer(FB,t.id);gl.viewport(0,0,t.w,t.h);gl.clear(gl.COLOR_BUFFER_BIT|gl.DEPTH_BUFFER_BIT)}
-let shadow=target(2048,2048,true),frame,mirror
+// Bake a mipmapped leaf-cluster cutout once. Fine trees retain multiple intersecting branch layers.
+function leaves(){
+ let c=document.createElement('canvas');c.width=c.height=256
+ let g=c.getContext('2d'),seed=998,R=()=>((seed=Math.imul(1664525,seed)+1013904223>>>0)/4294967296)
+ for(let i=0;i<175;i++){
+ let t=i*2.4,r=99*Math.sqrt(R()),x=128+Math.cos(t)*r,y=128+Math.sin(t)*r,l=48+121*R()+y*.19
+ for(let j=0;j<105;j++){
+ let a=R()*6.28,b=R()*24,v=Math.floor(l+R()*62-31)
+ g.fillStyle='rgb('+v+','+v+','+v+')';g.beginPath();g.ellipse(x+Math.cos(a)*b,y+Math.sin(a)*b,1.1+R()*2,1+R(),t+R(),0,Math.PI*2);g.fill()
+ }}
+ let tex=gl.createTexture();bind(10,tex);params(D,true)
+ gl.texImage2D(D,0,gl.RGBA,gl.RGBA,gl.UNSIGNED_BYTE,c);gl.generateMipmap(D)
+ gl.texParameteri(D,gl.TEXTURE_MIN_FILTER,gl.LINEAR_MIPMAP_LINEAR)
+ sampler(main,'leafMap',10);sampler(light,'leafMap',10)
+}
+leaves()
+let shadow=target(3072,3072,true),frame,mirror
 gl.enable(gl.DEPTH_TEST);gl.useProgram(light);gl.uniform1i(loc(light,'pass'),1)
-begin(shadow);gl.drawArrays(gl.TRIANGLES,0,core)
+begin(shadow);gl.drawArrays(gl.TRIANGLES,0,count)
 bind(0,shadow.z);sampler(main,'sunmap',0);sampler(main,'reflected',1);sampler(post,'scene',5);sampler(post,'depth',6)
 let texturesReady=0,last=null
 coastTexture(gl,mesh);sampler(main,'coastline',9)
@@ -1729,6 +1953,8 @@ const types=['Diffuse','nor_gl','arm']
 gl.pixelStorei(gl.UNPACK_FLIP_Y_WEBGL,false)
 let jobs=types.map((s,i)=>{
  let t=gl.createTexture();bind(2+i,t,M);params(M,true)
+ const aniso=gl.getExtension('EXT_texture_filter_anisotropic')
+ if(aniso&&i===0)gl.texParameterf(M,aniso.TEXTURE_MAX_ANISOTROPY_EXT,Math.min(4,gl.getParameter(aniso.MAX_TEXTURE_MAX_ANISOTROPY_EXT)))
  gl.texStorage3D(M,11,gl.RGBA8,1024,1024,6)
  gl.texParameteri(M,gl.TEXTURE_MIN_FILTER,gl.LINEAR_MIPMAP_LINEAR)
  sampler(main,['colorMap','normalMap','materialMap'][i],2+i)
@@ -2099,7 +2325,8 @@ const presets=[
 ['金角湾',[-11,-37,2.94,.36,94,4],[28,1,-42],'金角湾','北岸港湾 · 海墙与码头','沿水岸设置单道海墙，参考实景中的砖石砌体，配合塔楼与木栈桥表现滨水街区。现存海墙经历多次重修，码头数量、港池和船只均为示意。','https://www.thebyzantinelegacy.com/sea-walls','海墙遗迹与年代'],
 ['水道桥',[-74,-27,.26,.32,62],[-72,11,-28],'瓦伦斯水道桥','双层拱券 · 城市供水','参照现存石砌桥身，重建上下两层连续拱券与顶部水渠。桥梁是远距离供水网络的一段，模型仅表现跨谷部分，拱数和街区距离已压缩。','https://www.thebyzantinelegacy.com/valens-aqueduct','水道桥实景与历史','https://ryoko.info/01en/istanbul/jpg/043istanbul.jpg','双层石拱照片'],
 ['陆墙',[-131,-14,-1.09,.44,74],[-136,10,-15],'狄奥多西陆墙','双重城墙 · 塔楼与护城壕','从城外向内可见护城壕、外墙、两墙之间的台地和更高的内墙。塔楼按现存方塔、砖带和石砌墙面重建。各段修复年代不同，城门形制及塔距仅供理解结构。','https://www.thebyzantinelegacy.com/theodosian-walls','陆墙的实景与测绘'],
-['全城',[-49,1,.07,1.27,286],null,'历史半岛','从皇城到西部陆墙 · 空间示意','北面为金角湾，南面为马尔马拉海。城市西部以双重陆墙收束。半岛内部设置列柱大道、广场、水道、蓄水区和十字形圣使徒教堂。街区密度和各地标之间的距离经过压缩，不可用于测算历史里程。','https://www.thebyzantinelegacy.com/holy-apostles','圣使徒教堂资料','https://commons.wikimedia.org/wiki/File:Constantinople_area_map.svg','半岛方位图']
+['全城',[-49,1,.07,1.27,286],null,'历史半岛','从皇城到西部陆墙 · 空间示意','北面为金角湾，南面为马尔马拉海。城市西部以双重陆墙收束。半岛内部设置列柱大道、广场、水道、蓄水区和十字形圣使徒教堂。街区密度和各地标之间的距离经过压缩，不可用于测算历史里程。','https://www.thebyzantinelegacy.com/holy-apostles','圣使徒教堂资料','https://commons.wikimedia.org/wiki/File:Constantinople_area_map.svg','半岛方位图'],
+['大道',[-31.8,-7,-1.54,.071,12.4,4.36],null,'梅塞大道','列柱与市集 · 街景推测复原','街道铺石、行人、陶器、商铺棚架和住宅外观根据城市生活场景作艺术推测。可拖动旋转，沿街观察柱廊与市集。','https://www.thebyzantinelegacy.com/constantinople','君士坦丁堡遗址档案']
 ]
 const docs=document.createElement('button')
 docs.id='refs';docs.innerHTML=icon('M12 6Q7 3 2 5v14q5-2 10 1 5-3 10-1V5q-5-2-10 1v14')+'复原依据'
